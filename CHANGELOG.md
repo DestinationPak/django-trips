@@ -12,6 +12,17 @@ for that history.
 
 ## [Unreleased]
 
+## [2.8.0] - 2026-12-18
+
+### Added
+- `TripBooking.objects.upcoming()`, `past()` and `cancelled()` sort a
+  traveler's bookings by state. A trip under way stays in `upcoming()` until
+  its last day, and so does a booking with no date yet.
+- `TripBooking.objects.state_counts()` returns how many bookings are upcoming,
+  past and cancelled, in one query.
+- `TripBooking.objects.with_trip_day()` annotates each booking's first and last
+  trip days, from its schedule or its `target_date`.
+
 ## [2.7.0] - 2026-09-26
 
 ### Added
