@@ -27,6 +27,7 @@ from django_trips.models import (
 TERMS_NOT_ACCEPTED = (
     "You must accept the Terms & Conditions and cancellation policy to book."
 )
+CHILD_AGE_MISSING = "Give an age for each child."
 SCHEDULE_NOT_BOOKABLE = "This departure is not open for booking."
 ALREADY_CANCELLED = "Booking is already cancelled."
 CANNOT_BE_CANCELLED = "Booking cannot be cancelled."
@@ -81,6 +82,32 @@ def validate_trip_booking(trip, schedule, *, package=None, pickup_location=None)
         )
 
 
+def validate_children_ages(trip, children, children_ages):
+    """
+    Raise a ValidationError unless each child has an age that `trip` books as a child.
+
+    Ages are whole years, from 0 up to the trip's `child_max_age`.
+    """
+    if len(children_ages) != children:
+        raise ValidationError({"children_ages": CHILD_AGE_MISSING})
+
+    max_age = trip.child_max_age
+    if not all(isinstance(age, int) and 0 <= age <= max_age for age in children_ages):
+        raise ValidationError(
+            {"children_ages": f"Children on this trip are 0 to {max_age} years old."}
+        )
+
+
+def get_paying_children_count(trip, children, children_ages):
+    """
+    Count the children who pay the child price on `trip`.
+
+    Those younger than the trip's `free_under_age` travel free. With no ages
+    given, every child pays.
+    """
+    return children - sum(age < trip.free_under_age for age in children_ages)
+
+
 def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     trip,
     schedule,
@@ -91,6 +118,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     target_date,
     adults,
     children=0,
+    children_ages=None,
     package=None,
     pickup_location=None,
     message=None,
@@ -105,6 +133,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     or not published), or too few seats are left. The seat
     check and the `booked_seats` update happen under a row lock on the
     schedule, so two concurrent bookings can't both take the last seats.
+    A child who travels free still takes a seat. Leave `children_ages` out
+    only when the ages weren't asked for: every child then pays.
     Without a package, the trip's Standard package is used, created at a
     zero price if missing.
     """
@@ -113,6 +143,10 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     validate_trip_booking(
         trip, schedule, package=package, pickup_location=pickup_location
     )
+    if children_ages is None:
+        children_ages = []
+    else:
+        validate_children_ages(trip, children, children_ages)
     total_persons = adults + children
 
     with transaction.atomic():
@@ -146,11 +180,13 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
             target_date=target_date,
             adults=adults,
             children=children,
+            children_ages=children_ages,
             message=message,
             terms_accepted=terms_accepted,
             created_by=created_by,
             total_price=effective["price"] * adults
-            + effective["child_price"] * children,
+            + effective["child_price"]
+            * get_paying_children_count(trip, children, children_ages),
         )
 
         schedule.booked_seats += total_persons

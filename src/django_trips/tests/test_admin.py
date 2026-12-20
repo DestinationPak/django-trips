@@ -158,7 +158,7 @@ class TripBookingAdminTestCase(TestCase):
     def test_seat_fields_are_read_only_once_the_booking_exists(self):
         form = self.client.get(self.change_url).context["adminform"].form
 
-        for name in ("schedule", "adults", "children"):
+        for name in ("schedule", "adults", "children", "children_ages"):
             self.assertNotIn(name, form.fields)
 
     def test_deleting_a_live_booking_gives_the_seats_back(self):

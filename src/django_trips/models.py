@@ -445,6 +445,14 @@ class Trip(SlugMixin, models.Model):
         blank=True,
         help_text="Minimum age requirement (0 = no restriction)",
     )
+    free_under_age = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Children younger than this travel free. 0 means every child pays.",
+    )
+    child_max_age = models.PositiveSmallIntegerField(
+        default=17,
+        help_text="Oldest age booked as a child. Anyone older books as an adult.",
+    )
     difficulty = models.CharField(
         max_length=20,
         choices=Difficulty.choices,
@@ -1184,8 +1192,8 @@ class TripBooking(TimeStampedModel):
         max_digits=10,
         decimal_places=0,
         help_text="Computed total price for this booking (effective adult price "
-        "times adults, plus effective child price times children), stored at "
-        "creation time.",
+        "times adults, plus effective child price times the children who don't "
+        "travel free), stored at creation time.",
     )
 
     full_name = models.CharField(
@@ -1204,6 +1212,12 @@ class TripBooking(TimeStampedModel):
     children = models.PositiveIntegerField(
         default=0,
         help_text="Number of child participants",
+    )
+    children_ages = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Age of each child on the day of the trip, e.g. [4, 9]. Empty "
+        "when the ages weren't asked for.",
     )
     target_date = models.DateTimeField(
         null=True,

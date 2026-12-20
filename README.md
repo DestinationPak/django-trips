@@ -37,7 +37,8 @@ from django_trips.models import Category, Trip
 booking = services.create_trip_booking(
     trip, schedule,
     full_name="Ayesha Khan", email="ayesha@example.com", phone_number="+923001234567",
-    target_date=schedule.start_date, adults=2, children=1, terms_accepted=True,
+    target_date=schedule.start_date, adults=2, children=1, children_ages=[9],
+    terms_accepted=True,
 )
 trips = Trip.objects.active().with_price()           # cheapest package price as `price`
 categories = Category.objects.active().with_trip_counts()
@@ -227,6 +228,23 @@ auto-created by a `post_save` signal the moment the trip is saved
 sets a real price. Booking a trip that offers no extra tiers still resolves to a
 real package under the hood — **no manual package-creation step is required for a
 simple, single-price trip.**
+
+### Children who travel free
+
+`Trip.free_under_age` is the age from which a child pays (`0`, the default, means
+every child pays), and `Trip.child_max_age` is the oldest age booked as a child
+(`17` by default). Pass each child's age when booking, and those under
+`free_under_age` pay nothing, pickup surcharge included. They still take a seat:
+
+```python
+trip.free_under_age = 5
+trip.child_max_age = 11
+
+services.create_trip_booking(trip, schedule, adults=2, children=2, children_ages=[3, 9], ...)
+# total_price = price * 2 + child_price * 1
+```
+
+Without `children_ages`, every child pays the child price.
 
 ### Worked example — a plain 2-night domestic trip, no tiers, no date surcharge
 

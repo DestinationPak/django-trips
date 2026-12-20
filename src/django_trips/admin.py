@@ -357,7 +357,7 @@ class TripBookingSummaryAdmin(admin.ModelAdmin):
     """
 
     form = TripBookingAdminForm
-    seat_fields = ("schedule", "adults", "children")
+    seat_fields = ("schedule", "adults", "children", "children_ages")
     list_display = ("number", "full_name", "schedule", "status", "phone_number", "message")
     list_select_related = ("schedule__trip",)
     search_fields = ["schedule__trip__name", "full_name", "number"]

@@ -12,6 +12,16 @@ for that history.
 
 ## [Unreleased]
 
+### Added
+- `Trip.free_under_age` (default `0`) and `Trip.child_max_age` (default `17`):
+  children younger than the first travel free, and anyone older than the second
+  books as an adult. The defaults keep every child on the child price.
+- `TripBooking.children_ages`, and a `children_ages` argument on
+  `create_trip_booking()`. When given, it must hold one age per child, from 0 to
+  the trip's `child_max_age`, and children under `free_under_age` pay nothing.
+  They still take a seat. Left out, every child pays, as before. Migration
+  `0019_child_ages`.
+
 ## [2.8.0] - 2026-12-18
 
 ### Added
