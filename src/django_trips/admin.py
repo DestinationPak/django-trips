@@ -345,6 +345,21 @@ class TripBookingAdminForm(forms.ModelForm):
             raise forms.ValidationError(REOPEN_NOT_ALLOWED)
         return status
 
+    def clean_children_ages(self):
+        """Read an empty box as no ages given."""
+        children_ages = self.cleaned_data["children_ages"]
+        return [] if children_ages is None else children_ages
+
+    def clean(self):
+        """Hold a new booking's ages to the same rule as an online booking."""
+        cleaned_data = super().clean()
+        schedule = cleaned_data.get("schedule")
+        children = cleaned_data.get("children")
+        children_ages = cleaned_data.get("children_ages")
+        if schedule and children is not None and children_ages not in (None, []):
+            services.validate_children_ages(schedule.trip, children, children_ages)
+        return cleaned_data
+
 
 @admin.register(TripBooking)
 class TripBookingSummaryAdmin(admin.ModelAdmin):

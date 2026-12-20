@@ -9,6 +9,7 @@ from django.utils import timezone
 from django_trips.admin import REOPEN_NOT_ALLOWED, TripAdmin, deactivate_hosts
 from django_trips.choices import BookingStatus
 from django_trips.models import BookingStatusEvent, Host, Trip, TripAvailability, TripBooking
+from django_trips.services import CHILD_AGES_MISMATCH
 from django_trips.tests.factories import (
     HostFactory,
     TripBookingFactory,
@@ -154,6 +155,56 @@ class TripBookingAdminTestCase(TestCase):
         self.booking.refresh_from_db()
         self.assertEqual(self.booking.status, BookingStatus.CANCELLED)
         self.assertEqual(self.booked_seats(), 7)
+
+    def post_new_booking(self, **fields):
+        """Submit the add form for a booking by phone, with one adult and one child."""
+        add_url = reverse("admin:django_trips_tripbooking_add")
+        form = self.client.get(add_url).context["adminform"].form
+        guest = {
+            "schedule": self.schedule.pk,
+            "full_name": "Phone Guest",
+            "email": "phone@example.com",
+            "phone_number": "+923331234567",
+            "adults": 1,
+            "children": 1,
+        }
+        return self.client.post(add_url, {**admin_form_data(form), **guest, **fields})
+
+    def test_a_new_booking_keeps_its_childrens_ages(self):
+        self.post_new_booking(children_ages="[4]")
+
+        booking = TripBooking.objects.get(full_name="Phone Guest")
+        self.assertEqual(booking.children_ages, [4])
+
+    def test_a_new_booking_without_ages_stores_an_empty_list(self):
+        for position, children_ages in enumerate(("", "null", "[]")):
+            with self.subTest(children_ages=children_ages):
+                name = f"Phone Guest {position}"
+                self.post_new_booking(full_name=name, children_ages=children_ages)
+
+                self.assertEqual(TripBooking.objects.get(full_name=name).children_ages, [])
+
+    def test_a_new_booking_refuses_ages_that_are_not_one_per_child(self):
+        too_old = "Children on this trip are 0 to 17 years old."
+        for children_ages, message in (
+            ("4", CHILD_AGES_MISMATCH),
+            ("0", CHILD_AGES_MISMATCH),
+            ('{"a": 1}', CHILD_AGES_MISMATCH),
+            ("[4, 9]", CHILD_AGES_MISMATCH),
+            ("[40]", too_old),
+            ('["x"]', too_old),
+        ):
+            with self.subTest(children_ages=children_ages):
+                response = self.post_new_booking(children_ages=children_ages)
+
+                form = response.context["adminform"].form
+                self.assertEqual(form.errors, {"children_ages": [message]})
+        self.assertFalse(TripBooking.objects.filter(full_name="Phone Guest").exists())
+
+    def test_ages_with_no_departure_chosen_only_ask_for_the_departure(self):
+        response = self.post_new_booking(schedule="", children_ages="[4]")
+
+        self.assertEqual(list(response.context["adminform"].form.errors), ["schedule"])
 
     def test_seat_fields_are_read_only_once_the_booking_exists(self):
         form = self.client.get(self.change_url).context["adminform"].form

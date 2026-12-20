@@ -8,6 +8,7 @@ import swapper
 from config_models.models import ConfigurationModel
 from django.conf import settings
 from django.core.exceptions import ValidationError
+from django.core.validators import MaxValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 from django.utils.text import slugify
@@ -451,6 +452,7 @@ class Trip(SlugMixin, models.Model):
     )
     child_max_age = models.PositiveSmallIntegerField(
         default=17,
+        validators=[MaxValueValidator(17)],
         help_text="Oldest age booked as a child. Anyone older books as an adult.",
     )
     difficulty = models.CharField(
@@ -582,6 +584,14 @@ class Trip(SlugMixin, models.Model):
 
     def __repr__(self):
         return f"<Trip: {self.name}, {self.departure} > {self.destination}>"
+
+    def clean(self):
+        """Refuse a free age that would reach past the oldest child."""
+        super().clean()
+        highest_free_age = self.child_max_age + 1
+        if self.free_under_age > highest_free_age:
+            message = f"At most {highest_free_age} here, since the oldest child is {self.child_max_age}."
+            raise ValidationError({"free_under_age": message})
 
     @property
     def starting_price(self):
