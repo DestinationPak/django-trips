@@ -12,6 +12,8 @@ for that history.
 
 ## [Unreleased]
 
+## [2.9.0] - 2026-12-20
+
 ### Added
 - `Trip.free_under_age` (default `0`) and `Trip.child_max_age` (default `17`):
   children younger than the first travel free, and anyone older than the second
