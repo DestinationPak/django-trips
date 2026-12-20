@@ -7,10 +7,11 @@ from django.test import TestCase
 from django.utils import timezone
 
 from django_trips.choices import BookingStatus, PackageTier, ScheduleStatus
-from django_trips.models import BookingStatusEvent, TripBooking, TripSchedule
+from django_trips.models import BookingStatusEvent, Trip, TripBooking, TripSchedule
 from django_trips.services import (
     ALREADY_CANCELLED,
     CANNOT_BE_CANCELLED,
+    CHILD_AGES_MISMATCH,
     SCHEDULE_NOT_BOOKABLE,
     cancel_trip_booking,
     create_trip,
@@ -132,15 +133,91 @@ class CreateTripBookingTestCase(TestCase):
             self.trip, self.schedule, **{"adults": 2, **self.guest, **kwargs}
         )
 
+    def make_package(self):
+        """A package at 10,000 an adult and 6,000 a child, before surcharges."""
+        return TripPackageFactory(trip=self.trip, base_price=10000, base_child_price=6000)
+
     def test_prices_adults_and_children_from_package_schedule_and_pickup(self):
-        package = TripPackageFactory(
-            trip=self.trip, base_price=10000, base_child_price=6000
-        )
+        package = self.make_package()
         pickup = TripPickupLocationFactory(schedule=self.schedule, additional_price=200)
 
         booking = self.book(adults=2, children=1, package=package, pickup_location=pickup)
 
         self.assertEqual(booking.total_price, (10000 + 1000 + 200) * 2 + (6000 + 500 + 200))
+
+    def book_with_ages(self, children_ages):
+        """Book 2 adults and a child of each age on `make_package()`."""
+        return self.book(
+            children=len(children_ages),
+            children_ages=children_ages,
+            package=self.make_package(),
+        )
+
+    def set_child_ages(self, free_under_age, child_max_age):
+        self.trip.free_under_age = free_under_age
+        self.trip.child_max_age = child_max_age
+        self.trip.save()
+
+    def test_a_child_under_the_free_age_travels_free(self):
+        self.set_child_ages(free_under_age=5, child_max_age=11)
+
+        booking = self.book_with_ages([4, 5])
+
+        self.assertEqual(booking.total_price, 11000 * 2 + 6500)
+        self.assertEqual(booking.children_ages, [4, 5])
+
+    def test_a_child_who_travels_free_pays_no_pickup_surcharge(self):
+        self.set_child_ages(free_under_age=5, child_max_age=11)
+        pickup = TripPickupLocationFactory(schedule=self.schedule, additional_price=200)
+
+        booking = self.book(adults=1, children=1, children_ages=[2], pickup_location=pickup)
+
+        self.assertEqual(booking.total_price, 1000 + 200)
+
+    def test_a_child_who_travels_free_still_takes_a_seat(self):
+        self.set_child_ages(free_under_age=5, child_max_age=11)
+
+        self.book_with_ages([2])
+
+        self.schedule.refresh_from_db()
+        self.assertEqual(self.schedule.booked_seats, 3)
+
+    def test_every_child_pays_on_a_trip_with_no_free_age(self):
+        booking = self.book_with_ages([0, 17])
+
+        self.assertEqual(booking.total_price, 11000 * 2 + 6500 * 2)
+
+    def test_every_child_pays_when_no_ages_are_given(self):
+        self.set_child_ages(free_under_age=5, child_max_age=11)
+
+        booking = self.book(children=2, package=self.make_package())
+
+        self.assertEqual(booking.total_price, 11000 * 2 + 6500 * 2)
+        self.assertEqual(booking.children_ages, [])
+
+    def test_rejects_ages_that_do_not_match_the_children(self):
+        for children, children_ages in ((2, [6]), (1, [6, 9]), (0, [6]), (1, []), (1, 6), (1, {"6": 6})):
+            with self.subTest(children=children, children_ages=children_ages):
+                with self.assertRaises(ValidationError) as ctx:
+                    self.book(children=children, children_ages=children_ages)
+
+                self.assertEqual(
+                    ctx.exception.message_dict, {"children_ages": [CHILD_AGES_MISMATCH]}
+                )
+
+    def test_rejects_an_age_that_is_not_a_childs_on_this_trip(self):
+        self.set_child_ages(free_under_age=5, child_max_age=11)
+
+        for age in (12, -1, "6", 6.5, None):
+            with self.subTest(age=age):
+                with self.assertRaises(ValidationError) as ctx:
+                    self.book(children=1, children_ages=[age])
+
+                self.assertEqual(
+                    ctx.exception.message_dict,
+                    {"children_ages": ["Children on this trip are 0 to 11 years old."]},
+                )
+        self.assertFalse(self.schedule.bookings.exists())
 
     def test_without_a_package_uses_the_standard_package(self):
         booking = self.book()
@@ -343,6 +420,16 @@ class CreateTripTestCase(TestCase):
         self.assertFalse(trip.facilities.exists())
         self.assertFalse(trip.itinerary_days.exists())
 
+    def test_refuses_a_free_age_above_the_oldest_child(self):
+        with self.assertRaises(ValidationError) as ctx:
+            create_trip(created_by=self.user, free_under_age=12, child_max_age=5, **self.fields)
+
+        self.assertEqual(
+            ctx.exception.message_dict,
+            {"free_under_age": ["At most 6 here, since the oldest child is 5."]},
+        )
+        self.assertFalse(Trip.objects.filter(name=self.fields["name"]).exists())
+
 
 class UpdateTripTestCase(TestCase):
     def setUp(self):
@@ -354,6 +441,16 @@ class UpdateTripTestCase(TestCase):
 
         self.trip.refresh_from_db()
         self.assertEqual(self.trip.name, "Renamed")
+
+    def test_refuses_a_free_age_above_the_oldest_child(self):
+        update_trip(self.trip, free_under_age=12, child_max_age=11)
+
+        with self.assertRaises(ValidationError) as ctx:
+            update_trip(self.trip, child_max_age=5)
+
+        self.assertIn("free_under_age", ctx.exception.message_dict)
+        self.trip.refresh_from_db()
+        self.assertEqual(self.trip.child_max_age, 11)
 
     def test_categories_are_only_added_never_removed(self):
         kept = CategoryFactory()

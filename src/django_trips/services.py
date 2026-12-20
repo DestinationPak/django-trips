@@ -27,6 +27,7 @@ from django_trips.models import (
 TERMS_NOT_ACCEPTED = (
     "You must accept the Terms & Conditions and cancellation policy to book."
 )
+CHILD_AGES_MISMATCH = "Give an age for each child."
 SCHEDULE_NOT_BOOKABLE = "This departure is not open for booking."
 ALREADY_CANCELLED = "Booking is already cancelled."
 CANNOT_BE_CANCELLED = "Booking cannot be cancelled."
@@ -81,6 +82,32 @@ def validate_trip_booking(trip, schedule, *, package=None, pickup_location=None)
         )
 
 
+def validate_children_ages(trip, children, children_ages):
+    """
+    Raise a ValidationError unless each child has an age that `trip` books as a child.
+
+    Ages are whole years, from 0 up to the trip's `child_max_age`.
+    """
+    if not isinstance(children_ages, list) or len(children_ages) != children:
+        raise ValidationError({"children_ages": CHILD_AGES_MISMATCH})
+
+    max_age = trip.child_max_age
+    if not all(isinstance(age, int) and 0 <= age <= max_age for age in children_ages):
+        raise ValidationError(
+            {"children_ages": f"Children on this trip are 0 to {max_age} years old."}
+        )
+
+
+def get_paying_children_count(trip, children, children_ages):
+    """
+    Count the children who pay the child price on `trip`.
+
+    Those younger than the trip's `free_under_age` travel free. With no ages
+    given, every child pays.
+    """
+    return children - sum(age < trip.free_under_age for age in children_ages)
+
+
 def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     trip,
     schedule,
@@ -91,6 +118,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     target_date,
     adults,
     children=0,
+    children_ages=None,
     package=None,
     pickup_location=None,
     message=None,
@@ -105,6 +133,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     or not published), or too few seats are left. The seat
     check and the `booked_seats` update happen under a row lock on the
     schedule, so two concurrent bookings can't both take the last seats.
+    A child who travels free still takes a seat. Leave `children_ages` out
+    only when the ages weren't asked for: every child then pays.
     Without a package, the trip's Standard package is used, created at a
     zero price if missing.
     """
@@ -113,6 +143,10 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     validate_trip_booking(
         trip, schedule, package=package, pickup_location=pickup_location
     )
+    if children_ages is None:
+        children_ages = []
+    else:
+        validate_children_ages(trip, children, children_ages)
     total_persons = adults + children
 
     with transaction.atomic():
@@ -146,11 +180,13 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
             target_date=target_date,
             adults=adults,
             children=children,
+            children_ages=children_ages,
             message=message,
             terms_accepted=terms_accepted,
             created_by=created_by,
             total_price=effective["price"] * adults
-            + effective["child_price"] * children,
+            + effective["child_price"]
+            * get_paying_children_count(trip, children, children_ages),
         )
 
         schedule.booked_seats += total_persons
@@ -255,10 +291,14 @@ def create_trip(*, created_by=None, itinerary=None, categories=None, **fields):
 
     `fields` takes the trip's own fields plus any of `locations`,
     `facilities`, `trust_badges`, `gear` and `tags`. Categories referenced
-    by an itinerary day are added to the trip's categories.
+    by an itinerary day are added to the trip's categories. Raises a
+    ValidationError, keyed by field, when the trip's two child ages
+    contradict each other.
     """
     relations = {name: fields.pop(name, None) or [] for name in TRIP_M2M_FIELDS}
-    trip = Trip.objects.create(created_by=created_by, **fields)
+    trip = Trip(created_by=created_by, **fields)
+    trip.clean()
+    trip.save()
     for name, values in relations.items():
         getattr(trip, name).set(values)
     trip.categories.set(categories or [])
@@ -277,13 +317,15 @@ def update_trip(trip, *, itinerary=None, categories=None, **fields):
     A given many-to-many list replaces the current one, except
     `categories`, which is only ever added to: an update must not drop a
     category just because the request omitted it. `itinerary` is upserted
-    by day, keeping days it doesn't mention.
+    by day, keeping days it doesn't mention. Raises a ValidationError, keyed
+    by field, when the trip's two child ages contradict each other.
     """
     relations = {
         name: fields.pop(name) for name in TRIP_M2M_FIELDS if name in fields
     }
     for attr, value in fields.items():
         setattr(trip, attr, value)
+    trip.clean()
     trip.save()
 
     for name, values in relations.items():

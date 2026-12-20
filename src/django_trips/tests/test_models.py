@@ -1,5 +1,6 @@
 from datetime import timedelta
 
+from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
 from django.test import TestCase
 from django.utils import timezone
@@ -404,6 +405,21 @@ class TestTrip(TestCase):
 
         self.assertIn(self.trip.id, active_ids)
         self.assertNotIn(unverified_trip.id, active_ids)
+
+
+class TripChildAgesTestCase(TestCase):
+    def test_a_child_is_at_most_17(self):
+        trip = TripFactory(trip_schedule=None, child_max_age=18)
+
+        with self.assertRaises(ValidationError) as ctx:
+            trip.full_clean()
+
+        self.assertIn("child_max_age", ctx.exception.message_dict)
+
+    def test_every_child_can_travel_free(self):
+        trip = TripFactory.build(free_under_age=12, child_max_age=11)
+
+        trip.clean()
 
 
 class TripStatusEventTestCase(TestCase):
