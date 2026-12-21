@@ -12,6 +12,14 @@ for that history.
 
 ## [Unreleased]
 
+## [2.9.1] - 2026-12-22
+
+### Changed
+- The admin no longer shows `TripSchedule.is_per_person_price`, on the schedule
+  page or in the schedules table on the trip page. `create_trip_booking()`
+  always charges per person and never read it, so changing it did nothing. The
+  model field and its migration are unchanged.
+
 ## [2.9.0] - 2026-12-20
 
 ### Added

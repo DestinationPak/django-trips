@@ -8,7 +8,14 @@ from django.utils import timezone
 
 from django_trips.admin import REOPEN_NOT_ALLOWED, TripAdmin, deactivate_hosts
 from django_trips.choices import BookingStatus
-from django_trips.models import BookingStatusEvent, Host, Trip, TripAvailability, TripBooking
+from django_trips.models import (
+    BookingStatusEvent,
+    Host,
+    Trip,
+    TripAvailability,
+    TripBooking,
+    TripSchedule,
+)
 from django_trips.services import CHILD_AGES_MISMATCH
 from django_trips.tests.factories import (
     HostFactory,
@@ -240,3 +247,28 @@ class TripBookingAdminTestCase(TestCase):
 
         self.assertFalse(TripBooking.objects.filter(pk__in=[self.booking.pk, other.pk]).exists())
         self.assertEqual(self.booked_seats(), 6)
+
+
+class TripScheduleAdminFormTestCase(TestCase):
+    """Verify staff are not offered the per-person price switch."""
+
+    def setUp(self):
+        self.request = MagicMock()
+        self.request.user = UserFactory(is_staff=True, is_superuser=True)
+
+    def test_schedule_form_leaves_out_the_per_person_switch(self):
+        schedule_admin = admin.site._registry[TripSchedule]
+        form_class = schedule_admin.get_form(self.request)
+        self.assertNotIn("is_per_person_price", form_class.base_fields)
+        self.assertIn("additional_price", form_class.base_fields)
+
+    def test_trip_page_schedule_inline_leaves_out_the_per_person_switch(self):
+        trip_admin = admin.site._registry[Trip]
+        inline = next(
+            inline
+            for inline in trip_admin.get_inline_instances(self.request)
+            if inline.model is TripSchedule
+        )
+        formset_class = inline.get_formset(self.request)
+        self.assertNotIn("is_per_person_price", formset_class.form.base_fields)
+        self.assertIn("additional_price", formset_class.form.base_fields)

@@ -169,6 +169,7 @@ class TripScheduleAdminInline(admin.TabularInline):
     """Trip schedule inline modal admin"""
 
     model = TripSchedule
+    exclude = ("is_per_person_price",)
     extra = 0
 
 
@@ -289,6 +290,7 @@ class TripScheduleAdmin(admin.ModelAdmin):
     )
     search_fields = ("trip__name", "status")
     raw_id_fields = ("trip",)
+    exclude = ("is_per_person_price",)
 
 
 @admin.register(TripPackage)
