@@ -6,7 +6,13 @@ from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
 
-from django_trips.admin import REOPEN_NOT_ALLOWED, TripAdmin, deactivate_hosts
+from django_trips.admin import (
+    REOPEN_NOT_ALLOWED,
+    TripAdmin,
+    TripScheduleAdmin,
+    TripScheduleAdminInline,
+    deactivate_hosts,
+)
 from django_trips.choices import BookingStatus
 from django_trips.models import (
     BookingStatusEvent,
@@ -257,18 +263,13 @@ class TripScheduleAdminFormTestCase(TestCase):
         self.request.user = UserFactory(is_staff=True, is_superuser=True)
 
     def test_schedule_form_leaves_out_the_per_person_switch(self):
-        schedule_admin = admin.site._registry[TripSchedule]
+        schedule_admin = TripScheduleAdmin(TripSchedule, admin.site)
         form_class = schedule_admin.get_form(self.request)
         self.assertNotIn("is_per_person_price", form_class.base_fields)
         self.assertIn("additional_price", form_class.base_fields)
 
     def test_trip_page_schedule_inline_leaves_out_the_per_person_switch(self):
-        trip_admin = admin.site._registry[Trip]
-        inline = next(
-            inline
-            for inline in trip_admin.get_inline_instances(self.request)
-            if inline.model is TripSchedule
-        )
+        inline = TripScheduleAdminInline(Trip, admin.site)
         formset_class = inline.get_formset(self.request)
         self.assertNotIn("is_per_person_price", formset_class.form.base_fields)
         self.assertIn("additional_price", formset_class.form.base_fields)
