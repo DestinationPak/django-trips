@@ -6,7 +6,7 @@ from django.db import migrations, models
 class Migration(migrations.Migration):
 
     dependencies = [
-        ('django_trips', '0020_tripbooking_accepted_terms_date'),
+        ('django_trips', '0021_tripbooking_accepted_refund_schedule'),
     ]
 
     operations = [

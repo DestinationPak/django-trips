@@ -15,7 +15,7 @@ Everything hangs off `Trip` (`django_trips/models.py`).
   - `TripReview`: an individual per-trip rating breakdown. The public count is `TripReview.objects.verified()`, not every row.
   - `TripReviewSummary`: a curated one-to-one rollup per trip, not computed from `TripReview`.
   - `Testimonial`: freeform site-wide marketing quotes, not tied to a trip.
-- `CancellationPolicy`/`RefundPolicy` are `ConfigurationModel` (django-config-models) singletons for the default; `Trip.cancellation_policy`/`refund_policy` prefer the host's own policy when set.
+- `CancellationPolicy`/`RefundPolicy` are `ConfigurationModel` (django-config-models) singletons for the default; `Trip.cancellation_policy`/`refund_policy` prefer the host's own policy when set. `Trip.refund_schedule` works the same way and gives today's refund steps. For a booking, read `TripBooking.refund_schedule`: the steps saved when the guest booked, or the trip's when none were.
 - `TripWishlist` is a `(user, trip)` join (unique together), toggled by `services.toggle_trip_wishlist()`.
 - `CustomTrip` is a traveler's request for a private trip: their answers, the drafted `plan` (JSON), the `source_trips` it was drafted from, and a `DRAFTING`/`DRAFTED`/`FAILED` status. This package never drafts the plan; the installing project does and records the result through the services. `estimate_min`/`estimate_max` and `metadata` are staff-only and must never be served to travelers. The answers' cross-field rules live in `CustomTrip.clean()`, which `create_custom_trip()` runs.
 
@@ -39,7 +39,7 @@ Not part of the adapter contract:
 
 Writes live in `services.py` and reads in the querysets in `managers.py`, so every consumer's API, command or admin action behaves the same.
 
-- `create_trip_booking()` owns booking: terms (and `accepted_terms_date`, the date of the version accepted, when the project passes it), the selection belonging to the trip (`validate_trip_booking()`, zero queries), the seat check under `select_for_update()` on a `bookable()` schedule, pricing via `get_effective_price()`, the Standard package fallback, and the `booked_seats` update.
+- `create_trip_booking()` owns booking: terms (and `accepted_terms_date`, the date of the version accepted, when the project passes it), the trip's refund steps (saved in `accepted_refund_schedule`), the selection belonging to the trip (`validate_trip_booking()`, zero queries), the seat check under `select_for_update()` on a `bookable()` schedule, pricing via `get_effective_price()`, the Standard package fallback, and the `booked_seats` update.
 - `take_booking_seats()` counts a booking saved outside `create_trip_booking()`; the admin's add form calls it. It never refuses a full schedule.
 - `cancel_trip_booking()` (which refuses a booking that can't be cancelled unless `check_cancellable=False`) and `delete_trip_booking()` give seats back. The release is floored at zero (`Greatest(F("booked_seats"), party) - party`) because `booked_seats` is unsigned on MySQL.
 - `create_trip()`/`update_trip()` own trip writes: categories are additive-only on update; the itinerary is upserted by `day_index`.

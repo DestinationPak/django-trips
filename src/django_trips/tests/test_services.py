@@ -5,9 +5,17 @@ from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.test import TestCase
 from django.utils import timezone
+from edx_django_utils.cache import TieredCache
 
 from django_trips.choices import BookingStatus, PackageTier, ScheduleStatus
-from django_trips.models import BookingStatusEvent, Trip, TripBooking, TripSchedule
+from django_trips.models import (
+    BookingStatusEvent,
+    CancellationPolicy,
+    Trip,
+    TripBooking,
+    TripSchedule,
+    default_refund_schedule,
+)
 from django_trips.services import (
     ALREADY_CANCELLED,
     CANNOT_BE_CANCELLED,
@@ -256,6 +264,37 @@ class CreateTripBookingTestCase(TestCase):
 
     def test_books_without_a_terms_date(self):
         self.assertIsNone(self.book().accepted_terms_date)
+
+    def test_keeps_the_hosts_refund_steps_after_the_host_changes_them(self):
+        accepted_steps = [{"label": "2+ days", "min_hours_before_departure": 48, "refund_percent": 25}]
+        self.trip.host.refund_schedule = accepted_steps
+        self.trip.host.save()
+
+        booking = self.book()
+        self.trip.host.refund_schedule = [{"label": "Any day", "min_hours_before_departure": 0, "refund_percent": 0}]
+        self.trip.host.save()
+
+        booking = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(booking.refund_schedule, accepted_steps)
+
+    def test_keeps_the_platforms_refund_steps_after_they_change(self):
+        self.addCleanup(TieredCache.dangerous_clear_all_tiers)
+        booking = self.book()
+        CancellationPolicy(description="No refunds", refund_schedule=[]).save()
+
+        booking = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(booking.schedule.trip.refund_schedule, [])
+        self.assertEqual(booking.refund_schedule, default_refund_schedule())
+
+    def test_keeps_that_the_trip_had_no_refund_steps(self):
+        self.addCleanup(TieredCache.dangerous_clear_all_tiers)
+        CancellationPolicy(description="No refunds", refund_schedule=[]).save()
+        booking = self.book()
+        CancellationPolicy(description="Refunds").save()
+
+        booking = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(booking.schedule.trip.refund_schedule, default_refund_schedule())
+        self.assertEqual(booking.refund_schedule, [])
 
     def test_rejects_when_terms_are_not_accepted(self):
         with self.assertRaises(ValidationError) as ctx:
