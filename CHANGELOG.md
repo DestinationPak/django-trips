@@ -12,6 +12,18 @@ for that history.
 
 ## [Unreleased]
 
+## [2.9.2] - 2026-12-24
+
+### Fixed
+- A booking added in the admin now takes its seats, through the new
+  `services.take_booking_seats()`. Before, `TripSchedule.booked_seats` left it
+  out, so the departure looked emptier than it was, and cancelling or deleting
+  the booking gave back seats it had never taken. The admin still lets staff
+  add a booking to a full departure. Departures that already hold such bookings
+  are not corrected: check their `booked_seats` by hand, since staff can also
+  edit that number directly. If you raised it by hand after adding a booking,
+  stop doing so.
+
 ## [2.9.1] - 2026-12-22
 
 ### Changed

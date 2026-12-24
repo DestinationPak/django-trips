@@ -40,6 +40,7 @@ Not part of the adapter contract:
 Writes live in `services.py` and reads in the querysets in `managers.py`, so every consumer's API, command or admin action behaves the same.
 
 - `create_trip_booking()` owns booking: terms, the selection belonging to the trip (`validate_trip_booking()`, zero queries), the seat check under `select_for_update()` on a `bookable()` schedule, pricing via `get_effective_price()`, the Standard package fallback, and the `booked_seats` update.
+- `take_booking_seats()` counts a booking saved outside `create_trip_booking()`; the admin's add form calls it. It never refuses a full schedule.
 - `cancel_trip_booking()` (which refuses a booking that can't be cancelled unless `check_cancellable=False`) and `delete_trip_booking()` give seats back. The release is floored at zero (`Greatest(F("booked_seats"), party) - party`) because `booked_seats` is unsigned on MySQL.
 - `create_trip()`/`update_trip()` own trip writes: categories are additive-only on update; the itinerary is upserted by `day_index`.
 - A rule failure raises Django's `ValidationError` with a dict keyed by field, for the consumer's API to turn into its own error response.

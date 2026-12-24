@@ -195,6 +195,23 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     return booking
 
 
+def take_booking_seats(booking):
+    """
+    Count a booking saved without `create_trip_booking()` in its schedule's seats.
+
+    Call it once, right after the booking is first saved. A booking saved as
+    cancelled takes no seats. It never refuses a full schedule, so staff can
+    still squeeze someone in.
+    """
+    if BookingStatus.is_cancelled(booking.status):
+        return
+
+    party = booking.adults + booking.children
+    TripSchedule.objects.filter(pk=booking.schedule_id).update(
+        booked_seats=F("booked_seats") + party
+    )
+
+
 def _give_seats_back(booking):
     party = booking.adults + booking.children
     TripSchedule.objects.filter(pk=booking.schedule_id).update(

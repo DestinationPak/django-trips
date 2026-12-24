@@ -183,6 +183,17 @@ class TripBookingAdminTestCase(TestCase):
         }
         return self.client.post(add_url, {**admin_form_data(form), **guest, **fields})
 
+    def test_a_new_booking_takes_its_seats(self):
+        self.post_new_booking(adults=3, children=1)
+
+        self.assertEqual(self.booked_seats(), 14)
+
+    def test_a_new_booking_already_cancelled_takes_no_seats(self):
+        self.post_new_booking(status=BookingStatus.CANCELLED)
+
+        self.assertTrue(TripBooking.objects.filter(full_name="Phone Guest").exists())
+        self.assertEqual(self.booked_seats(), 10)
+
     def test_a_new_booking_keeps_its_childrens_ages(self):
         self.post_new_booking(children_ages="[4]")
 
