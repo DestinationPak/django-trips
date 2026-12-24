@@ -123,6 +123,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     pickup_location=None,
     message=None,
     terms_accepted=False,
+    accepted_terms_date=None,
     created_by=None,
 ):
     """
@@ -136,7 +137,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     A child who travels free still takes a seat. Leave `children_ages` out
     only when the ages weren't asked for: every child then pays.
     Without a package, the trip's Standard package is used, created at a
-    zero price if missing.
+    zero price if missing. `accepted_terms_date` is the date of the terms the
+    guest agreed to, kept so a later change of wording can be told apart.
     """
     if not terms_accepted:
         raise ValidationError({"terms_accepted": TERMS_NOT_ACCEPTED})
@@ -183,6 +185,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
             children_ages=children_ages,
             message=message,
             terms_accepted=terms_accepted,
+            accepted_terms_date=accepted_terms_date,
             created_by=created_by,
             total_price=effective["price"] * adults
             + effective["child_price"]

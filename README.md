@@ -31,6 +31,8 @@ The booking and trip rules live in `django_trips.services` and the model queryse
 caller (your own API, a management command, the admin) gets the same behaviour:
 
 ```python
+from datetime import date
+
 from django_trips import services
 from django_trips.models import Category, Trip
 
@@ -38,7 +40,7 @@ booking = services.create_trip_booking(
     trip, schedule,
     full_name="Ayesha Khan", email="ayesha@example.com", phone_number="+923001234567",
     target_date=schedule.start_date, adults=2, children=1, children_ages=[9],
-    terms_accepted=True,
+    terms_accepted=True, accepted_terms_date=date(2026, 12, 24),
 )
 trips = Trip.objects.active().with_price()           # cheapest package price as `price`
 categories = Category.objects.active().with_trip_counts()

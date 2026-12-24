@@ -1248,6 +1248,11 @@ class TripBooking(TimeStampedModel):
         default=False,
         help_text="Guest agreed to the Terms & Conditions and cancellation policy at booking time",
     )
+    accepted_terms_date = models.DateField(
+        null=True,
+        blank=True,
+        help_text="Date of the terms the guest agreed to. Empty when it wasn't recorded.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,

@@ -12,6 +12,14 @@ for that history.
 
 ## [Unreleased]
 
+## [2.10.0] - 2026-12-24
+
+### Added
+- `TripBooking.accepted_terms_date`, the date of the terms the guest agreed
+  to, set through `create_trip_booking(accepted_terms_date=...)`. It is
+  optional: without it, and on bookings made before this release, it is empty.
+  It adds one nullable column (migration 0020).
+
 ## [2.9.2] - 2026-12-24
 
 ### Fixed
