@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest import mock
 
 from django.core.exceptions import ValidationError
@@ -247,6 +247,15 @@ class CreateTripBookingTestCase(TestCase):
         )
         self.schedule.refresh_from_db()
         self.assertEqual(self.schedule.booked_seats, 0)
+
+    def test_keeps_the_date_of_the_terms_the_guest_accepted(self):
+        booking = self.book(accepted_terms_date=date(2026, 12, 24))
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.accepted_terms_date, date(2026, 12, 24))
+
+    def test_books_without_a_terms_date(self):
+        self.assertIsNone(self.book().accepted_terms_date)
 
     def test_rejects_when_terms_are_not_accepted(self):
         with self.assertRaises(ValidationError) as ctx:
