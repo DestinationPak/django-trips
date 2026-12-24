@@ -2,6 +2,8 @@ import swapper
 from config_models.admin import ConfigurationModelAdmin
 from django import forms
 from django.contrib import admin
+from django.utils.html import format_html_join
+from django.utils.safestring import mark_safe
 
 from django_trips import services
 from django_trips.choices import BookingStatus, LocationType
@@ -379,8 +381,32 @@ class TripBookingSummaryAdmin(admin.ModelAdmin):
     list_select_related = ("schedule__trip",)
     search_fields = ["schedule__trip__name", "full_name", "number"]
     list_filter = ("status", "created", "terms_accepted")
-    readonly_fields = ("number", "otp", "terms_accepted", "accepted_terms_date", "created_by")
+    readonly_fields = (
+        "number",
+        "otp",
+        "terms_accepted",
+        "accepted_terms_date",
+        "accepted_refund_steps",
+        "created_by",
+    )
+    exclude = ("accepted_refund_schedule",)
     raw_id_fields = ("schedule",)
+
+    @admin.display(description="Accepted refund steps")
+    def accepted_refund_steps(self, booking):
+        """The refund steps saved with the booking, one on each line."""
+        if booking.accepted_refund_schedule is None:
+            return "Not recorded, so the trip's current steps apply."
+        if not booking.accepted_refund_schedule:
+            return "The trip had none."
+        return format_html_join(
+            mark_safe("<br>"),
+            "{}: {}% back",
+            (
+                (step.get("label"), step.get("refund_percent"))
+                for step in booking.accepted_refund_schedule
+            ),
+        )
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change, **kwargs)

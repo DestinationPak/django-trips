@@ -1074,6 +1074,18 @@ class TripRefundScheduleTestCase(TestCase):
         )
 
 
+class TripBookingRefundScheduleTestCase(TestCase):
+    """`TripBooking.refund_schedule` on a booking with no steps of its own."""
+
+    def test_follows_the_trip_when_none_were_recorded(self):
+        booking = TripBookingFactory()
+        host = booking.schedule.trip.host
+        host.refund_schedule = [{"label": "Custom", "min_hours_before_departure": 24, "refund_percent": 25}]
+
+        self.assertIsNone(booking.accepted_refund_schedule)
+        self.assertEqual(booking.refund_schedule, host.refund_schedule)
+
+
 class TripDifficultyAndPrivacyTestCase(TestCase):
     def test_difficulty_defaults_to_blank(self):
         trip = TripFactory()

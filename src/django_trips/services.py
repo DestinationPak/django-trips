@@ -138,7 +138,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     only when the ages weren't asked for: every child then pays.
     Without a package, the trip's Standard package is used, created at a
     zero price if missing. `accepted_terms_date` is the date of the terms the
-    guest agreed to, kept so a later change of wording can be told apart.
+    guest agreed to, kept so a later change of wording can be told apart. The
+    trip's refund steps are saved too, so a later edit doesn't change them.
     """
     if not terms_accepted:
         raise ValidationError({"terms_accepted": TERMS_NOT_ACCEPTED})
@@ -186,6 +187,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
             message=message,
             terms_accepted=terms_accepted,
             accepted_terms_date=accepted_terms_date,
+            accepted_refund_schedule=trip.refund_schedule,
             created_by=created_by,
             total_price=effective["price"] * adults
             + effective["child_price"]

@@ -141,6 +141,25 @@ class TripBookingAdminTestCase(TestCase):
         self.schedule.refresh_from_db()
         return self.schedule.booked_seats
 
+    def test_shows_the_accepted_refund_steps_and_keeps_them_on_save(self):
+        steps = [
+            {"label": "<b>2+ days</b>", "min_hours_before_departure": 48, "refund_percent": 100},
+            {"label": "Later", "min_hours_before_departure": 0, "refund_percent": 0},
+        ]
+        for accepted_steps, shown_text in (
+            (steps, "&lt;b&gt;2+ days&lt;/b&gt;: 100% back<br>Later: 0% back"),
+            ([], "The trip had none."),
+            (None, "Not recorded, so the trip&#x27;s current steps apply."),
+        ):
+            with self.subTest(accepted_steps=accepted_steps):
+                self.booking.accepted_refund_schedule = accepted_steps
+                self.booking.save()
+
+                self.assertContains(self.client.get(self.change_url), shown_text)
+                self.assertEqual(self.post_status(BookingStatus.CONFIRMED).status_code, 302)
+                self.booking.refresh_from_db()
+                self.assertEqual(self.booking.accepted_refund_schedule, accepted_steps)
+
     def test_cancelling_gives_the_seats_back_and_records_who(self):
         response = self.post_status(BookingStatus.CANCELLED)
 
