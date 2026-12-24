@@ -38,6 +38,7 @@ from django_trips.choices import (
     TripStatus,
 )
 from django_trips.mixins import SlugMixin
+from django_trips.validators import validate_refund_schedule
 
 
 class HostType(models.Model):
@@ -83,6 +84,7 @@ class Host(SlugMixin, models.Model):
         default=list,
         blank=True,
         null=True,
+        validators=[validate_refund_schedule],
         help_text="Host-level override for the structured refund-tier schedule "
         "(same shape as CancellationPolicy.refund_schedule). Empty - the "
         "default - falls back to the platform-wide schedule.",
@@ -1137,6 +1139,7 @@ class CancellationPolicy(ConfigurationModel):
     refund_schedule = models.JSONField(
         default=default_refund_schedule,
         blank=True,
+        validators=[validate_refund_schedule],
         help_text="Ordered refund tiers, each a "
         "{'label', 'min_hours_before_departure', 'refund_percent'} dict, "
         "backing the cancellation-policy timeline UI.",

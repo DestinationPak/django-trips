@@ -151,6 +151,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     else:
         validate_children_ages(trip, children, children_ages)
     total_persons = adults + children
+    accepted_refund_schedule = trip.refund_schedule
 
     with transaction.atomic():
         schedule = (
@@ -187,7 +188,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
             message=message,
             terms_accepted=terms_accepted,
             accepted_terms_date=accepted_terms_date,
-            accepted_refund_schedule=trip.refund_schedule,
+            accepted_refund_schedule=accepted_refund_schedule,
             created_by=created_by,
             total_price=effective["price"] * adults
             + effective["child_price"]

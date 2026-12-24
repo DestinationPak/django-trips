@@ -34,6 +34,7 @@ from django_trips.models import (
     TripStatusEvent,
     TripWishlist,
     TrustBadge,
+    default_refund_schedule,
 )
 from django_trips.signals import (
     booking_status_changed,
@@ -1072,6 +1073,38 @@ class TripRefundScheduleTestCase(TestCase):
             trip.refund_schedule,
             [{"label": "Custom", "min_hours_before_departure": 24, "refund_percent": 25}],
         )
+
+
+class RefundScheduleValidationTestCase(TestCase):
+    """Refund steps a booking couldn't use are refused where they are typed in."""
+
+    def test_accepts_the_default_steps_and_none_at_all(self):
+        for refund_schedule in (default_refund_schedule(), [], None):
+            with self.subTest(refund_schedule=refund_schedule):
+                HostFactory.build(refund_schedule=refund_schedule).clean_fields(exclude=["type", "slug"])
+
+    def test_refuses_steps_of_another_shape(self):
+        step = {"label": "Any day", "min_hours_before_departure": 0, "refund_percent": 50}
+        for refund_schedule in (
+            step,
+            True,
+            7,
+            ["50%"],
+            [{**step, "label": " "}],
+            [{**step, "refund_percent": 101}],
+            [{**step, "refund_percent": "50"}],
+            [{**step, "refund_percent": True}],
+            [{**step, "min_hours_before_departure": -1}],
+            [step, {"label": "No percent", "min_hours_before_departure": 0}],
+        ):
+            with self.subTest(refund_schedule=refund_schedule):
+                for instance in (
+                    HostFactory.build(refund_schedule=refund_schedule),
+                    CancellationPolicy(description="Policy", refund_schedule=refund_schedule),
+                ):
+                    with self.assertRaises(ValidationError) as ctx:
+                        instance.clean_fields()
+                    self.assertIn("refund_schedule", ctx.exception.message_dict)
 
 
 class TripBookingRefundScheduleTestCase(TestCase):

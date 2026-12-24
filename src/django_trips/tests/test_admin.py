@@ -148,8 +148,8 @@ class TripBookingAdminTestCase(TestCase):
         ]
         for accepted_steps, shown_text in (
             (steps, "&lt;b&gt;2+ days&lt;/b&gt;: 100% back<br>Later: 0% back"),
-            ([], "The trip had none."),
-            (None, "Not recorded, so the trip&#x27;s current steps apply."),
+            ([], "The trip has no refund steps."),
+            (None, "Not recorded, so the trip's current steps apply:<br>7+ days before departure: 100% back<br>"),
         ):
             with self.subTest(accepted_steps=accepted_steps):
                 self.booking.accepted_refund_schedule = accepted_steps
@@ -159,6 +159,11 @@ class TripBookingAdminTestCase(TestCase):
                 self.assertEqual(self.post_status(BookingStatus.CONFIRMED).status_code, 302)
                 self.booking.refresh_from_db()
                 self.assertEqual(self.booking.accepted_refund_schedule, accepted_steps)
+
+    def test_the_add_page_opens(self):
+        response = self.client.get(reverse("admin:django_trips_tripbooking_add"))
+
+        self.assertEqual(response.status_code, 200)
 
     def test_cancelling_gives_the_seats_back_and_records_who(self):
         response = self.post_status(BookingStatus.CANCELLED)

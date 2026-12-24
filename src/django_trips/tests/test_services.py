@@ -1,6 +1,7 @@
 from datetime import date, timedelta
 from unittest import mock
 
+from django.core.cache import cache
 from django.core.exceptions import ValidationError
 from django.db.models import QuerySet
 from django.test import TestCase
@@ -277,6 +278,7 @@ class CreateTripBookingTestCase(TestCase):
         self.assertEqual(booking.refund_schedule, accepted_steps)
 
     def test_keeps_the_platforms_refund_steps_after_they_change(self):
+        self.addCleanup(cache.clear)
         booking = self.book()
         CancellationPolicy(description="No refunds", refund_schedule=[]).save()
 
@@ -285,6 +287,7 @@ class CreateTripBookingTestCase(TestCase):
         self.assertEqual(booking.refund_schedule, default_refund_schedule())
 
     def test_keeps_that_the_trip_had_no_refund_steps(self):
+        self.addCleanup(cache.clear)
         CancellationPolicy(description="No refunds", refund_schedule=[]).save()
         booking = self.book()
         CancellationPolicy(description="Refunds").save()

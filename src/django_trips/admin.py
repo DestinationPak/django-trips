@@ -2,7 +2,7 @@ import swapper
 from config_models.admin import ConfigurationModelAdmin
 from django import forms
 from django.contrib import admin
-from django.utils.html import format_html_join
+from django.utils.html import format_html, format_html_join
 from django.utils.safestring import mark_safe
 
 from django_trips import services
@@ -394,19 +394,23 @@ class TripBookingSummaryAdmin(admin.ModelAdmin):
 
     @admin.display(description="Accepted refund steps")
     def accepted_refund_steps(self, booking):
-        """The refund steps saved with the booking, one on each line."""
-        if booking.accepted_refund_schedule is None:
-            return "Not recorded, so the trip's current steps apply."
-        if not booking.accepted_refund_schedule:
-            return "The trip had none."
-        return format_html_join(
-            mark_safe("<br>"),
-            "{}: {}% back",
-            (
-                (step.get("label"), step.get("refund_percent"))
-                for step in booking.accepted_refund_schedule
-            ),
+        """The saved refund steps, one on each line, or the current ones if none were."""
+        refund_steps = (
+            format_html_join(
+                mark_safe("<br>"),
+                "{}: {}% back",
+                (
+                    (step.get("label"), step.get("refund_percent"))
+                    for step in booking.refund_schedule
+                ),
+            )
+            or "The trip has no refund steps."
         )
+        if booking.accepted_refund_schedule is None:
+            return format_html(
+                "Not recorded, so the trip's current steps apply:<br>{}", refund_steps
+            )
+        return refund_steps
 
     def get_form(self, request, obj=None, change=False, **kwargs):
         form = super().get_form(request, obj, change, **kwargs)
