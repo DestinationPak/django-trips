@@ -12,6 +12,23 @@ for that history.
 
 ## [Unreleased]
 
+## [2.11.0] - 2026-12-24
+
+### Added
+- `TripBooking.accepted_refund_schedule`, the trip's refund steps when the
+  guest booked. `create_trip_booking()` saves them by itself. Bookings made
+  before this release, or added in the admin, have none. It adds one nullable
+  column (migration 0021).
+- `TripBooking.refund_schedule`, the steps that apply to a booking: the saved
+  ones, or the trip's current ones when none were saved. Read it instead of
+  `booking.schedule.trip.refund_schedule`.
+
+### Changed
+- `Host.refund_schedule` and `CancellationPolicy.refund_schedule` refuse steps
+  of the wrong shape when saved through a form, such as the admin. Each step
+  needs a `label`, `min_hours_before_departure` (0 or more) and
+  `refund_percent` (0 to 100). Values already saved aren't touched.
+
 ## [2.10.0] - 2026-12-24
 
 ### Added

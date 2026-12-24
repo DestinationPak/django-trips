@@ -38,6 +38,7 @@ from django_trips.choices import (
     TripStatus,
 )
 from django_trips.mixins import SlugMixin
+from django_trips.validators import validate_refund_schedule
 
 
 class HostType(models.Model):
@@ -83,6 +84,7 @@ class Host(SlugMixin, models.Model):
         default=list,
         blank=True,
         null=True,
+        validators=[validate_refund_schedule],
         help_text="Host-level override for the structured refund-tier schedule "
         "(same shape as CancellationPolicy.refund_schedule). Empty - the "
         "default - falls back to the platform-wide schedule.",
@@ -1137,6 +1139,7 @@ class CancellationPolicy(ConfigurationModel):
     refund_schedule = models.JSONField(
         default=default_refund_schedule,
         blank=True,
+        validators=[validate_refund_schedule],
         help_text="Ordered refund tiers, each a "
         "{'label', 'min_hours_before_departure', 'refund_percent'} dict, "
         "backing the cancellation-policy timeline UI.",
@@ -1253,6 +1256,13 @@ class TripBooking(TimeStampedModel):
         blank=True,
         help_text="Date of the terms the guest agreed to. Empty when it wasn't recorded.",
     )
+    accepted_refund_schedule = models.JSONField(
+        null=True,
+        blank=True,
+        help_text="The trip's refund steps when the guest booked. Null when they "
+        "weren't recorded, so the trip's current steps apply. An empty list means "
+        "the trip had none.",
+    )
     created_by = models.ForeignKey(
         settings.AUTH_USER_MODEL,
         null=True,
@@ -1316,6 +1326,18 @@ class TripBooking(TimeStampedModel):
         return self.set_status(
             BookingStatus.CANCELLED, changed_by=changed_by, reason=reason
         )
+
+    @property
+    def refund_schedule(self):
+        """
+        The refund steps that apply to this booking.
+
+        The ones the guest accepted, so a later edit by the host or the platform
+        doesn't change them. The trip's current ones when none were recorded.
+        """
+        if self.accepted_refund_schedule is not None:
+            return self.accepted_refund_schedule
+        return self.schedule.trip.refund_schedule
 
     def can_be_cancelled(self):
         return BookingStatus.can_be_cancelled(self.status)
