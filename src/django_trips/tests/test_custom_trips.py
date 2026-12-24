@@ -88,6 +88,21 @@ class CustomTripValidationTestCase(TestCase):
     def test_needs_a_region_or_a_note(self):
         self.assert_invalid("region", region=None, region_note="")
 
+    def test_note_is_optional(self):
+        custom_trip = create_custom_trip(user=UserFactory(), **valid_answers())
+        self.assertEqual(custom_trip.note, "")
+
+    def test_keeps_the_travelers_note(self):
+        note = "My mother is coming, no long walks."
+        custom_trip = create_custom_trip(
+            user=UserFactory(), **valid_answers(note=note)
+        )
+        custom_trip.refresh_from_db()
+        self.assertEqual(custom_trip.note, note)
+
+    def test_note_has_a_length_limit(self):
+        self.assert_invalid("note", note="x" * 501)
+
     def test_region_note_alone_is_enough(self):
         CustomTrip(
             user=UserFactory(), **valid_answers(region=None, region_note="Kalash valleys")

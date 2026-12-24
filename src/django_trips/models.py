@@ -1530,6 +1530,12 @@ class CustomTrip(models.Model):
     food_note = models.CharField(max_length=255, blank=True, default="")
     pace = models.CharField(max_length=10, choices=CustomTripPace.choices)
     interests = models.JSONField(default=list, blank=True)
+    note = models.CharField(
+        max_length=500,
+        blank=True,
+        default="",
+        help_text="Anything else the traveler wants the plan to take into account.",
+    )
 
     status = models.CharField(
         max_length=10,

@@ -12,6 +12,13 @@ for that history.
 
 ## [Unreleased]
 
+## [2.12.0] - 2026-12-24
+
+### Added
+- `CustomTrip.note`, anything else the traveler wants their plan to take into
+  account, up to 500 characters. It is optional and empty on existing custom
+  trips. It adds one column (migration 0022).
+
 ## [2.11.0] - 2026-12-24
 
 ### Added
