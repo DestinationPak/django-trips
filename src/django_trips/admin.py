@@ -496,6 +496,7 @@ class CustomTripAdmin(admin.ModelAdmin):
         "food_note",
         "pace",
         "interests",
+        "note",
         "status",
         "title",
         "plan",
