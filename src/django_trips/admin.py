@@ -368,9 +368,9 @@ class TripBookingSummaryAdmin(admin.ModelAdmin):
     """
     Bookings, kept in step with their schedule's seat count.
 
-    Cancelling or deleting a booking here gives its seats back, a cancelled
-    booking can't be reopened, and the fields that decide how many seats a
-    booking holds are read-only once it exists.
+    Adding a booking here takes its seats, and cancelling or deleting it gives
+    them back. A cancelled booking can't be reopened, and the fields that
+    decide how many seats a booking holds are read-only once it exists.
     """
 
     form = TripBookingAdminForm
@@ -408,6 +408,8 @@ class TripBookingSummaryAdmin(admin.ModelAdmin):
         if cancelling:
             obj.status = form.initial["status"]
         super().save_model(request, obj, form, change)
+        if not change:
+            services.take_booking_seats(obj)
         if cancelling:
             services.cancel_trip_booking(
                 obj,
