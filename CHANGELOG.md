@@ -12,6 +12,8 @@ for that history.
 
 ## [Unreleased]
 
+## [2.15.0] - 2026-12-26
+
 ### Added
 - `validators.is_callable_phone(phone_number)`, which says whether a host
   could call a number: only digits and phone punctuation, with at least 10
