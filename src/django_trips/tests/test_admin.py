@@ -1,7 +1,9 @@
 from datetime import timedelta
-from unittest.mock import MagicMock
+from unittest.mock import MagicMock, patch
 
 from django.contrib import admin
+from django.db.models import QuerySet
+from django.forms import FileField
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -22,7 +24,7 @@ from django_trips.models import (
     TripBooking,
     TripSchedule,
 )
-from django_trips.services import CHILD_AGES_MISMATCH
+from django_trips.services import CHILD_AGES_MISMATCH, cancel_trip_booking
 from django_trips.tests.factories import (
     HostFactory,
     TripBookingFactory,
@@ -182,6 +184,32 @@ class TripBookingAdminTestCase(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(self.booked_seats(), 10)
 
+    def test_a_cancel_finished_while_waiting_for_the_lock_is_kept(self):
+        """Whatever staff submit, it neither undoes the cancel nor repeats it."""
+        original = QuerySet.select_for_update
+        for status in (BookingStatus.PENDING, BookingStatus.CANCELLED):
+            booking = TripBookingFactory(
+                schedule=self.schedule, adults=2, children=1, status=BookingStatus.PENDING
+            )
+            change_url = reverse("admin:django_trips_tripbooking_change", args=[booking.pk])
+            form = self.client.get(change_url).context["adminform"].form
+            seats_before = self.booked_seats()
+
+            def cancel_first(queryset, *args, **kwargs):
+                """Let a guest's cancel finish just before the admin gets the lock."""
+                locking.side_effect = original
+                cancel_trip_booking(TripBooking.objects.get(pk=booking.pk))
+                return original(queryset, *args, **kwargs)
+
+            with self.subTest(status=status), patch.object(
+                QuerySet, "select_for_update", autospec=True, side_effect=cancel_first
+            ) as locking:
+                self.client.post(change_url, {**admin_form_data(form), "status": status})
+
+                booking.refresh_from_db()
+                self.assertEqual(booking.status, BookingStatus.CANCELLED)
+                self.assertEqual(self.booked_seats(), seats_before - 3)
+
     def test_a_cancelled_booking_cannot_be_reopened(self):
         self.post_status(BookingStatus.CANCELLED)
 
@@ -288,6 +316,73 @@ class TripBookingAdminTestCase(TestCase):
 
         self.assertFalse(TripBooking.objects.filter(pk__in=[self.booking.pk, other.pk]).exists())
         self.assertEqual(self.booked_seats(), 6)
+
+
+class DepartureSeatCountTestCase(TestCase):
+    """A departure saved from an open page keeps the seats booked meanwhile."""
+
+    def setUp(self):
+        super().setUp()
+        self.client.force_login(UserFactory(is_staff=True, is_superuser=True))
+        self.schedule = TripScheduleFactory(available_seats=20, booked_seats=8)
+
+    def open_pages(self):
+        """Each admin page with a seat count: its address, form and field prefix."""
+        trip_url = reverse("admin:django_trips_trip_change", args=[self.schedule.trip_id])
+        schedule_url = reverse("admin:django_trips_tripschedule_change", args=[self.schedule.pk])
+        for url in (schedule_url, trip_url):
+            context = self.client.get(url).context
+            forms = [context["adminform"].form]
+            data = {"tags": "hiking", "packages-0-description": "Standard"}
+            for inline in context["inline_admin_formsets"]:
+                forms += [inline.formset.management_form, *inline.formset.forms]
+            for form in forms:
+                data = {**self.sent_by_browser(form), **data}
+            prefix = "schedules-0-" if url == trip_url else ""
+            yield url, data, prefix
+
+    @staticmethod
+    def sent_by_browser(form):
+        """What a browser sends for a form, its hidden first values included."""
+        data = {}
+        for field in form:
+            if isinstance(field.field, FileField):
+                continue
+            value = field.value()
+            sent = field.field.prepare_value(value) if value is not None else ""
+            if field.field.widget.is_hidden or not isinstance(sent, bool):
+                data[field.html_name] = sent
+            elif sent:
+                data[field.html_name] = "on"
+            if field.field.show_hidden_initial:
+                data[field.html_initial_name] = sent
+        return data
+
+    def save_with(self, url, data):
+        """Submit the page and return the departure's seat count after it."""
+        response = self.client.post(url, data)
+        self.assertEqual(
+            response.status_code, 302, response.context and response.context["errors"]
+        )
+        self.schedule.refresh_from_db()
+        return self.schedule.booked_seats
+
+    def test_seats_changed_while_the_page_was_open_are_kept(self):
+        for url, data, prefix in self.open_pages():
+            with self.subTest(url=url):
+                TripSchedule.objects.filter(pk=self.schedule.pk).update(booked_seats=6)
+
+                seats = self.save_with(url, {**data, f"{prefix}additional_price": "500"})
+
+                self.assertEqual(seats, 6)
+                self.assertEqual(self.schedule.additional_price, 500)
+                TripSchedule.objects.filter(pk=self.schedule.pk).update(booked_seats=8)
+
+    def test_staff_can_still_correct_the_count(self):
+        for url, data, prefix in self.open_pages():
+            with self.subTest(url=url):
+                self.assertEqual(self.save_with(url, {**data, f"{prefix}booked_seats": "3"}), 3)
+                TripSchedule.objects.filter(pk=self.schedule.pk).update(booked_seats=8)
 
 
 class TripScheduleAdminFormTestCase(TestCase):

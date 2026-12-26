@@ -25,10 +25,20 @@ for that history.
   the booking and read its status again before acting. Before, several
   requests at once each gave the seats back, and a cancel could overwrite a
   booking the host had just confirmed.
+- The admin's booking and departure pages lock the row before saving it. Two
+  staff cancelling a booking at once gave its seats back twice, and an edit
+  saved as a guest cancelled could undo the cancel.
+- Saving a departure, on its own page or the trip's, keeps the current
+  `booked_seats` unless someone edited it. Before, it put back the count the
+  page was opened with, losing any booking or cancel made since.
 
 ### Changed
 - `cancel_trip_booking()` no longer saves other unsaved changes on the booking
   passed to it. Save them first.
+- `booking_status_changed` receivers get a freshly loaded booking on a cancel,
+  not the object passed to `cancel_trip_booking()`.
+- Cancelling or deleting a booking that is already deleted raises
+  `TripBooking.DoesNotExist`.
 
 ## [2.12.0] - 2026-12-24
 

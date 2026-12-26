@@ -34,6 +34,26 @@ from django_trips.models import (
     TrustBadge,
 )
 
+
+
+class LockOnSaveMixin:
+    """
+    Lock the row being saved or deleted, then load it.
+
+    A form saves every column, so a copy loaded before another request's
+    change would undo that change.
+    """
+
+    def get_object(self, request, object_id, from_field=None):
+        """Load the object, locked first when the page is being submitted."""
+        obj = super().get_object(request, object_id, from_field)
+        if obj is None or request.method != "POST":
+            return obj
+
+        self.model.objects.select_for_update().filter(pk=obj.pk).first()
+        return super().get_object(request, object_id, from_field)
+
+
 # =============================================================================
 # Locations
 # =============================================================================
@@ -167,10 +187,27 @@ class TripItineraryAdminInline(admin.StackedInline):
     extra = 0
 
 
+class TripScheduleAdminForm(forms.ModelForm):
+    """Keeps the seats booked or given back while the page was open."""
+
+    def __init__(self, *args, **kwargs):
+        """Send the seat count the page was opened with along with the form."""
+        super().__init__(*args, **kwargs)
+        if self.instance.pk and "booked_seats" in self.fields:
+            self.fields["booked_seats"].show_hidden_initial = True
+
+    def clean_booked_seats(self):
+        """The count as typed, or the saved one if nobody edited it."""
+        if self.instance.pk and "booked_seats" not in self.changed_data:
+            return self.instance.booked_seats
+        return self.cleaned_data["booked_seats"]
+
+
 class TripScheduleAdminInline(admin.TabularInline):
     """Trip schedule inline modal admin"""
 
     model = TripSchedule
+    form = TripScheduleAdminForm
     exclude = ("is_per_person_price",)
     extra = 0
 
@@ -272,9 +309,10 @@ class TripAvailabilityAdmin(admin.ModelAdmin):
 
 
 @admin.register(TripSchedule)
-class TripScheduleAdmin(admin.ModelAdmin):
+class TripScheduleAdmin(LockOnSaveMixin, admin.ModelAdmin):
     """Trip schedule admin configuration"""
 
+    form = TripScheduleAdminForm
     list_display = (
         "trip",
         "status",
@@ -366,7 +404,7 @@ class TripBookingAdminForm(forms.ModelForm):
 
 
 @admin.register(TripBooking)
-class TripBookingSummaryAdmin(admin.ModelAdmin):
+class TripBookingSummaryAdmin(LockOnSaveMixin, admin.ModelAdmin):
     """
     Bookings, kept in step with their schedule's seat count.
 
