@@ -55,7 +55,9 @@ Also: `TripSchedule.objects.bookable()` (upcoming, published departures),
 `create_trip_booking` checks the selection belongs to the trip, locks the schedule row
 (only a `bookable()` departure: upcoming and published) before counting seats, prices the booking and updates `booked_seats`. `cancel_trip_booking(booking, changed_by=...,
 reason=...)` cancels a `PENDING`/`WAITING_PAYMENT` booking and gives its seats back; cancel
-through it rather than `TripBooking.cancel()`, which only changes the status. A rule failure
+through it rather than `TripBooking.cancel()`, which only changes the status. `confirm_trip_booking(booking, changed_by=...)` confirms a `PENDING`
+booking, which says the host has room and nothing about payment, until the departure's start day has passed.
+`refuse_trip_booking(booking, reason=..., changed_by=...)` cancels a `PENDING` booking for a host who can't take it. A rule failure
 raises Django's `ValidationError` with a dict keyed by field name. `create_trip`/`update_trip` cover
 trip writes, including the itinerary upsert.
 

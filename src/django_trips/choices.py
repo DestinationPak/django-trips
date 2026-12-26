@@ -59,7 +59,7 @@ class BookingStatus(models.TextChoices):
 
     Status Flow (guest, out-of-band-payment booking model):
     └── PENDING ("NEW" in the UI - booking request submitted, not yet actioned)
-        ├── CONFIRMED (staff called the traveler, advance payment received)
+        ├── CONFIRMED (the host has room for the group; says nothing about payment)
         │   ├── READY (remaining balance collected on arrival / fully paid)
         │   │   ├── COMPLETED (after trip completion)
         │   │   └── CANCELLED (admin-initiated only)
