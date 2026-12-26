@@ -250,26 +250,26 @@ def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellabl
     The status is checked on the locked row, so of several requests at once
     only one cancels. Unsaved changes on `booking` are not saved.
     """
-    locked = _lock_booking(booking)
-    if BookingStatus.is_cancelled(locked.status):
+    locked_booking = _lock_booking(booking)
+    if BookingStatus.is_cancelled(locked_booking.status):
         raise ValidationError(ALREADY_CANCELLED)
-    if check_cancellable and not locked.can_be_cancelled():
+    if check_cancellable and not locked_booking.can_be_cancelled():
         raise ValidationError(CANNOT_BE_CANCELLED)
 
-    locked.cancel(changed_by=changed_by, reason=reason)
-    _give_seats_back(locked)
+    locked_booking.cancel(changed_by=changed_by, reason=reason)
+    _give_seats_back(locked_booking)
 
     for field in ("status", "cancelled_at", "modified"):
-        setattr(booking, field, getattr(locked, field))
+        setattr(booking, field, getattr(locked_booking, field))
     return booking
 
 
 @transaction.atomic
 def delete_trip_booking(booking):
     """Delete `booking`, first giving its seats back unless it was cancelled."""
-    locked = _lock_booking(booking)
-    if not BookingStatus.is_cancelled(locked.status):
-        _give_seats_back(locked)
+    locked_booking = _lock_booking(booking)
+    if not BookingStatus.is_cancelled(locked_booking.status):
+        _give_seats_back(locked_booking)
     booking.delete()
 
 
