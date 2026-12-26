@@ -160,7 +160,7 @@ class CreateTripBookingTestCase(TestCase):
         self.assertEqual(booking.total_price, (10000 + 1000 + 200) * 2 + (6000 + 500 + 200))
 
     def test_refuses_a_phone_number_nobody_could_call(self):
-        for phone_number in ("ask my brother", "0300 12345", "0300-1234567 ext 4", ""):
+        for phone_number in ("ask my brother", "0300 12345", "0300-1234567 ext 4", "", None, 3001234567):
             with self.subTest(phone_number=phone_number):
                 with self.assertRaises(ValidationError) as ctx:
                     self.book(phone_number=phone_number)

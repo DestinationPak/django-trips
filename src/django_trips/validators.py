@@ -15,8 +15,12 @@ def is_callable_phone(phone_number):
     """
     Whether a host could call this number.
 
-    It holds only digits and phone punctuation, with at least 10 digits.
+    It is text holding only digits and phone punctuation, with at least 10
+    digits.
     """
+    if not isinstance(phone_number, str):
+        return False
+
     digit_count = len(re.findall("[0-9]", phone_number))
     return bool(PHONE_CHARACTERS.fullmatch(phone_number)) and digit_count >= PHONE_MIN_DIGITS
 
