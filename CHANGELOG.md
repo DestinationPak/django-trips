@@ -12,6 +12,16 @@ for that history.
 
 ## [Unreleased]
 
+### Added
+- `services.confirm_trip_booking(booking, changed_by=None)`, which confirms a
+  booking that waits for an answer and records who did it. It locks the
+  booking first, and raises a `ValidationError` when it is cancelled or was
+  already answered, so of several requests at once only one confirms.
+
+### Changed
+- `BookingStatus.CONFIRMED` is documented as "the host has room for the
+  group". It no longer claims that an advance was received.
+
 ## [2.13.0] - 2026-12-26
 
 ### Added

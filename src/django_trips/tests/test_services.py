@@ -20,8 +20,10 @@ from django_trips.services import (
     ALREADY_CANCELLED,
     CANNOT_BE_CANCELLED,
     CHILD_AGES_MISMATCH,
+    NOT_WAITING_FOR_ANSWER,
     SCHEDULE_NOT_BOOKABLE,
     cancel_trip_booking,
+    confirm_trip_booking,
     create_trip,
     create_trip_booking,
     delete_trip_booking,
@@ -430,9 +432,9 @@ class CancelTripBookingTestCase(TestCase):
             with self.subTest(field=field):
                 self.assertEqual(getattr(booking, field), getattr(saved, field))
 
-    def test_cancelling_and_deleting_lock_the_booking(self):
+    def test_every_change_locks_the_booking(self):
         original = QuerySet.select_for_update
-        for change_booking in (cancel_trip_booking, delete_trip_booking):
+        for change_booking in (cancel_trip_booking, confirm_trip_booking, delete_trip_booking):
             with self.subTest(service=change_booking.__name__):
                 booking = self.make_booking(booked_seats=10)
                 with mock.patch.object(
@@ -450,6 +452,87 @@ class CancelTripBookingTestCase(TestCase):
 
         booking.schedule.refresh_from_db()
         self.assertEqual(booking.schedule.booked_seats, 10)
+
+
+class ConfirmTripBookingTestCase(TestCase):
+    def make_booking(self, **kwargs):
+        schedule = TripScheduleFactory(available_seats=20, booked_seats=10)
+        return TripBookingFactory(schedule=schedule, adults=2, children=1, **kwargs)
+
+    def test_confirms_and_keeps_the_seats_taken(self):
+        booking = self.make_booking()
+
+        confirm_trip_booking(booking)
+
+        saved = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(saved.status, BookingStatus.CONFIRMED)
+        self.assertEqual(saved.schedule.booked_seats, 10)
+
+    def test_records_who_confirmed(self):
+        user = UserFactory()
+        booking = self.make_booking()
+
+        confirm_trip_booking(booking, changed_by=user)
+
+        event = booking.status_events.get()
+        self.assertEqual(event.old_status, BookingStatus.PENDING)
+        self.assertEqual(event.new_status, BookingStatus.CONFIRMED)
+        self.assertEqual(event.changed_by, user)
+
+    def test_rejects_a_booking_that_does_not_wait(self):
+        for status in BookingStatus.values:
+            if status == BookingStatus.PENDING:
+                continue
+            with self.subTest(status=status):
+                booking = self.make_booking(status=status)
+                is_cancelled = status == BookingStatus.CANCELLED
+                message = ALREADY_CANCELLED if is_cancelled else NOT_WAITING_FOR_ANSWER
+
+                with self.assertRaisesMessage(ValidationError, message):
+                    confirm_trip_booking(booking)
+
+                booking.refresh_from_db()
+                self.assertEqual(booking.status, status)
+                self.assertFalse(booking.status_events.exists())
+
+    def test_a_copy_loaded_before_another_confirm_is_rejected(self):
+        booking = self.make_booking()
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        confirm_trip_booking(booking)
+
+        with self.assertRaisesMessage(ValidationError, NOT_WAITING_FOR_ANSWER):
+            confirm_trip_booking(older_copy)
+
+        self.assertEqual(booking.status_events.count(), 1)
+
+    def test_a_copy_loaded_before_the_guest_cancelled_is_rejected(self):
+        booking = self.make_booking()
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        cancel_trip_booking(booking)
+
+        with self.assertRaisesMessage(ValidationError, ALREADY_CANCELLED):
+            confirm_trip_booking(older_copy)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+
+    def test_keeps_an_edit_made_since_the_copy_was_loaded(self):
+        booking = self.make_booking()
+        TripBooking.objects.filter(pk=booking.pk).update(phone_number="+923001234567")
+
+        confirm_trip_booking(booking)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.phone_number, "+923001234567")
+
+    def test_updates_the_callers_copy(self):
+        booking = self.make_booking()
+
+        confirm_trip_booking(booking)
+
+        saved = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(booking.status, saved.status)
+        self.assertEqual(booking.modified, saved.modified)
 
 
 class StaffCancelAndDeleteTestCase(TestCase):

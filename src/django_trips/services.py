@@ -6,12 +6,7 @@ from django.db.models import F, Prefetch, Q
 from django.db.models.functions import Greatest
 from django.utils import timezone
 
-from django_trips.choices import (
-    BookingStatus,
-    CustomTripStatus,
-    PackageTier,
-    TripStatus,
-)
+from django_trips.choices import BookingStatus, CustomTripStatus, PackageTier, TripStatus
 from django_trips.models import (
     CustomTrip,
     Trip,
@@ -31,6 +26,7 @@ CHILD_AGES_MISMATCH = "Give an age for each child."
 SCHEDULE_NOT_BOOKABLE = "This departure is not open for booking."
 ALREADY_CANCELLED = "Booking is already cancelled."
 CANNOT_BE_CANCELLED = "Booking cannot be cancelled."
+NOT_WAITING_FOR_ANSWER = "Booking is not waiting for an answer."
 DRAFT_NOT_IN_PROGRESS = "This custom trip is not being drafted."
 DRAFT_NOT_RESTARTABLE = "This custom trip cannot be drafted again right now."
 PLAN_NOT_REVISABLE = "Only a drafted custom trip's plan can be revised."
@@ -260,6 +256,33 @@ def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellabl
     _give_seats_back(locked_booking)
 
     for field in ("status", "cancelled_at", "modified"):
+        setattr(booking, field, getattr(locked_booking, field))
+    return booking
+
+
+@transaction.atomic
+def confirm_trip_booking(booking, *, changed_by=None):
+    """
+    Confirm `booking`: its host has room for the group.
+
+    It says nothing about payment, and the seats were already taken when the
+    booking was made. Raises a ValidationError when the booking is cancelled,
+    or when it was already answered, so only the first of several requests
+    confirms and a caller can safely tell the guest once. `changed_by` is
+    recorded on the booking's status history.
+
+    The status is checked on the locked row. Unsaved changes on `booking` are
+    not saved.
+    """
+    locked_booking = _lock_booking(booking)
+    if BookingStatus.is_cancelled(locked_booking.status):
+        raise ValidationError(ALREADY_CANCELLED)
+    if locked_booking.status != BookingStatus.PENDING:
+        raise ValidationError(NOT_WAITING_FOR_ANSWER)
+
+    locked_booking.set_status(BookingStatus.CONFIRMED, changed_by=changed_by)
+
+    for field in ("status", "modified"):
         setattr(booking, field, getattr(locked_booking, field))
     return booking
 
