@@ -26,6 +26,7 @@ from django_trips.services import (
     create_trip_booking,
     delete_trip_booking,
     get_effective_price,
+    set_trip_wishlisted,
     toggle_trip_wishlist,
     update_trip,
     validate_trip_booking,
@@ -386,6 +387,61 @@ class CancelTripBookingTestCase(TestCase):
         booking.schedule.refresh_from_db()
         self.assertEqual(booking.schedule.booked_seats, 10)
 
+    def test_a_copy_loaded_before_another_cancel_changes_nothing(self):
+        booking = self.make_booking(booked_seats=10)
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        cancel_trip_booking(booking)
+
+        with self.assertRaisesMessage(ValidationError, ALREADY_CANCELLED):
+            cancel_trip_booking(older_copy)
+
+        booking.schedule.refresh_from_db()
+        self.assertEqual(booking.schedule.booked_seats, 7)
+        self.assertEqual(booking.status_events.count(), 1)
+
+    def test_a_copy_loaded_before_the_host_confirmed_is_rejected(self):
+        booking = self.make_booking(booked_seats=10)
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        booking.set_status(BookingStatus.CONFIRMED)
+
+        with self.assertRaisesMessage(ValidationError, CANNOT_BE_CANCELLED):
+            cancel_trip_booking(older_copy)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+
+    def test_keeps_an_edit_made_since_the_copy_was_loaded(self):
+        booking = self.make_booking(booked_seats=10)
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        TripBooking.objects.filter(pk=booking.pk).update(phone_number="+923001234567")
+
+        cancel_trip_booking(older_copy)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.phone_number, "+923001234567")
+
+    def test_updates_the_callers_copy(self):
+        booking = self.make_booking(booked_seats=10)
+
+        cancel_trip_booking(booking)
+
+        saved = TripBooking.objects.get(pk=booking.pk)
+        for field in ("status", "cancelled_at", "modified"):
+            with self.subTest(field=field):
+                self.assertEqual(getattr(booking, field), getattr(saved, field))
+
+    def test_cancelling_and_deleting_lock_the_booking(self):
+        original = QuerySet.select_for_update
+        for change_booking in (cancel_trip_booking, delete_trip_booking):
+            with self.subTest(service=change_booking.__name__):
+                booking = self.make_booking(booked_seats=10)
+                with mock.patch.object(
+                    QuerySet, "select_for_update", autospec=True, side_effect=original
+                ) as select_for_update:
+                    change_booking(booking)
+                select_for_update.assert_called_once()
+                self.assertIs(select_for_update.call_args.args[0].model, TripBooking)
+
     def test_rejects_a_confirmed_booking(self):
         booking = self.make_booking(booked_seats=10, status=BookingStatus.CONFIRMED)
 
@@ -408,6 +464,16 @@ class StaffCancelAndDeleteTestCase(TestCase):
 
         booking.schedule.refresh_from_db()
         self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        self.assertEqual(booking.schedule.booked_seats, 7)
+
+    def test_deleting_an_older_copy_of_a_cancelled_booking_keeps_the_seats(self):
+        booking = self.make_booking()
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        cancel_trip_booking(booking)
+
+        delete_trip_booking(older_copy)
+
+        booking.schedule.refresh_from_db()
         self.assertEqual(booking.schedule.booked_seats, 7)
 
     def test_deleting_a_live_booking_gives_its_seats_back(self):
@@ -533,6 +599,31 @@ class UpdateTripTestCase(TestCase):
 
         titles = dict(self.trip.itinerary_days.values_list("day_index", "title"))
         self.assertEqual(titles, {1: "New day one", 2: "Day two"})
+
+
+class SetTripWishlistedTestCase(TestCase):
+    def setUp(self):
+        super().setUp()
+        self.user = UserFactory()
+        self.trip = TripFactory(trip_schedule=None)
+
+    def is_saved(self):
+        """Whether the trip is on the user's wishlist."""
+        return self.trip.wishlisted_by.filter(user=self.user).exists()
+
+    def test_asking_twice_leaves_it_as_asked(self):
+        for is_wished in (True, True, False, False):
+            with self.subTest(is_wished=is_wished):
+                set_trip_wishlisted(self.user, self.trip, is_wished)
+                self.assertIs(self.is_saved(), is_wished)
+
+    def test_removing_leaves_other_peoples_wishlists_alone(self):
+        other_user = UserFactory()
+        set_trip_wishlisted(other_user, self.trip, True)
+
+        set_trip_wishlisted(self.user, self.trip, False)
+
+        self.assertTrue(self.trip.wishlisted_by.filter(user=other_user).exists())
 
 
 class ToggleTripWishlistTestCase(TestCase):

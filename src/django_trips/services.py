@@ -225,6 +225,17 @@ def _give_seats_back(booking):
     )
 
 
+def _lock_booking(booking):
+    """
+    Lock a booking's row and return it as it is now.
+
+    The caller's copy may be older than the row: another request may have
+    cancelled or confirmed the booking since it was loaded.
+    """
+    return TripBooking.objects.select_for_update().get(pk=booking.pk)
+
+
+@transaction.atomic
 def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellable=True):
     """
     Cancel `booking` and give its seats back to the schedule.
@@ -235,25 +246,31 @@ def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellabl
     confirmed booking too. `changed_by` and `reason` are recorded on the
     booking's status history. `booked_seats` never drops below zero, even
     for a booking made before seats were counted.
+
+    The status is checked on the locked row, so of several requests at once
+    only one cancels. Unsaved changes on `booking` are not saved.
     """
-    if BookingStatus.is_cancelled(booking.status):
+    locked_booking = _lock_booking(booking)
+    if BookingStatus.is_cancelled(locked_booking.status):
         raise ValidationError(ALREADY_CANCELLED)
-    if check_cancellable and not booking.can_be_cancelled():
+    if check_cancellable and not locked_booking.can_be_cancelled():
         raise ValidationError(CANNOT_BE_CANCELLED)
 
-    with transaction.atomic():
-        booking.cancel(changed_by=changed_by, reason=reason)
-        _give_seats_back(booking)
+    locked_booking.cancel(changed_by=changed_by, reason=reason)
+    _give_seats_back(locked_booking)
 
+    for field in ("status", "cancelled_at", "modified"):
+        setattr(booking, field, getattr(locked_booking, field))
     return booking
 
 
+@transaction.atomic
 def delete_trip_booking(booking):
     """Delete `booking`, first giving its seats back unless it was cancelled."""
-    with transaction.atomic():
-        if not BookingStatus.is_cancelled(booking.status):
-            _give_seats_back(booking)
-        booking.delete()
+    locked_booking = _lock_booking(booking)
+    if not BookingStatus.is_cancelled(locked_booking.status):
+        _give_seats_back(locked_booking)
+    booking.delete()
 
 
 def upsert_trip_itinerary(trip, itinerary_data):
@@ -364,9 +381,24 @@ def update_trip(trip, *, itinerary=None, categories=None, **fields):
     return trip
 
 
+def set_trip_wishlisted(user, trip, is_wished):
+    """
+    Put `trip` on `user`'s wishlist, or take it off.
+
+    Asking for what is already so changes nothing, so a page that shows an
+    older state can't do the opposite of what its user asked for.
+    """
+    if is_wished:
+        TripWishlist.objects.get_or_create(user=user, trip=trip)
+    else:
+        TripWishlist.objects.filter(user=user, trip=trip).delete()
+
+
 def toggle_trip_wishlist(user, trip):
     """
     Add `trip` to `user`'s wishlist, or remove it if it's already there.
+
+    From a page that may show an older state, use `set_trip_wishlisted()`.
 
     Returns whether the trip is wished after the toggle.
     """
