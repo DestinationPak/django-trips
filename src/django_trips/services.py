@@ -27,6 +27,7 @@ SCHEDULE_NOT_BOOKABLE = "This departure is not open for booking."
 ALREADY_CANCELLED = "Booking is already cancelled."
 CANNOT_BE_CANCELLED = "Booking cannot be cancelled."
 NOT_WAITING_FOR_ANSWER = "Booking is not waiting for an answer."
+TRIP_HAS_LEFT = "The trip has already left."
 DRAFT_NOT_IN_PROGRESS = "This custom trip is not being drafted."
 DRAFT_NOT_RESTARTABLE = "This custom trip cannot be drafted again right now."
 PLAN_NOT_REVISABLE = "Only a drafted custom trip's plan can be revised."
@@ -231,6 +232,26 @@ def _lock_booking(booking):
     return TripBooking.objects.select_for_update().get(pk=booking.pk)
 
 
+def _lock_waiting_booking(booking):
+    """Lock a booking's row, and raise unless it still waits for its host's answer."""
+    locked_booking = _lock_booking(booking)
+    if BookingStatus.is_cancelled(locked_booking.status):
+        raise ValidationError(ALREADY_CANCELLED)
+    if locked_booking.status != BookingStatus.PENDING:
+        raise ValidationError(NOT_WAITING_FOR_ANSWER)
+    return locked_booking
+
+
+def _cancel_locked_booking(booking, locked_booking, *, changed_by, reason):
+    """Cancel the locked row, give its seats back and update the caller's copy."""
+    locked_booking.cancel(changed_by=changed_by, reason=reason)
+    _give_seats_back(locked_booking)
+
+    for field in ("status", "cancelled_at", "modified"):
+        setattr(booking, field, getattr(locked_booking, field))
+    return booking
+
+
 @transaction.atomic
 def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellable=True):
     """
@@ -252,12 +273,28 @@ def cancel_trip_booking(booking, *, changed_by=None, reason="", check_cancellabl
     if check_cancellable and not locked_booking.can_be_cancelled():
         raise ValidationError(CANNOT_BE_CANCELLED)
 
-    locked_booking.cancel(changed_by=changed_by, reason=reason)
-    _give_seats_back(locked_booking)
+    return _cancel_locked_booking(
+        booking, locked_booking, changed_by=changed_by, reason=reason
+    )
 
-    for field in ("status", "cancelled_at", "modified"):
-        setattr(booking, field, getattr(locked_booking, field))
-    return booking
+
+@transaction.atomic
+def refuse_trip_booking(booking, *, reason, changed_by=None):
+    """
+    Cancel `booking` for a host who can't take the group.
+
+    It gives the seats back as `cancel_trip_booking` does, but only while the
+    booking waits for an answer. Raises a ValidationError when it is
+    cancelled or was already answered. The trip may have left. `changed_by`
+    and `reason` are recorded on the booking's status history.
+
+    The status is checked on the locked row. Unsaved changes on `booking` are
+    not saved.
+    """
+    locked_booking = _lock_waiting_booking(booking)
+    return _cancel_locked_booking(
+        booking, locked_booking, changed_by=changed_by, reason=reason
+    )
 
 
 @transaction.atomic
@@ -268,17 +305,17 @@ def confirm_trip_booking(booking, *, changed_by=None):
     It says nothing about payment, and the seats were already taken when the
     booking was made. Raises a ValidationError when the booking is cancelled,
     or when it was already answered, so only the first of several requests
-    confirms and a caller can safely tell the guest once. `changed_by` is
-    recorded on the booking's status history.
+    confirms and a caller can safely tell the guest once. It also raises once
+    the departure's start day has passed. `changed_by` is recorded on the
+    booking's status history.
 
     The status is checked on the locked row. Unsaved changes on `booking` are
     not saved.
     """
-    locked_booking = _lock_booking(booking)
-    if BookingStatus.is_cancelled(locked_booking.status):
-        raise ValidationError(ALREADY_CANCELLED)
-    if locked_booking.status != BookingStatus.PENDING:
-        raise ValidationError(NOT_WAITING_FOR_ANSWER)
+    locked_booking = _lock_waiting_booking(booking)
+    start_date = locked_booking.schedule.start_date
+    if start_date and start_date < timezone.localdate():
+        raise ValidationError(TRIP_HAS_LEFT)
 
     locked_booking.set_status(BookingStatus.CONFIRMED, changed_by=changed_by)
 

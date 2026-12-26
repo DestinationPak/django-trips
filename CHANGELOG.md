@@ -16,7 +16,11 @@ for that history.
 - `services.confirm_trip_booking(booking, changed_by=None)`, which confirms a
   booking that waits for an answer and records who did it. It locks the
   booking first, and raises a `ValidationError` when it is cancelled or was
-  already answered, so of several requests at once only one confirms.
+  already answered, so of several requests at once only one confirms. Once
+  the departure's start day has passed it raises `TRIP_HAS_LEFT`.
+- `services.refuse_trip_booking(booking, reason=..., changed_by=None)`, which
+  cancels a booking for a host who can't take it and gives its seats back.
+  Unlike `cancel_trip_booking()`, it takes only a `PENDING` booking.
 
 ### Changed
 - `BookingStatus.CONFIRMED` is documented as "the host has room for the

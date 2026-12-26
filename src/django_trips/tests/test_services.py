@@ -22,12 +22,14 @@ from django_trips.services import (
     CHILD_AGES_MISMATCH,
     NOT_WAITING_FOR_ANSWER,
     SCHEDULE_NOT_BOOKABLE,
+    TRIP_HAS_LEFT,
     cancel_trip_booking,
     confirm_trip_booking,
     create_trip,
     create_trip_booking,
     delete_trip_booking,
     get_effective_price,
+    refuse_trip_booking,
     set_trip_wishlisted,
     toggle_trip_wishlist,
     update_trip,
@@ -434,13 +436,18 @@ class CancelTripBookingTestCase(TestCase):
 
     def test_every_change_locks_the_booking(self):
         original = QuerySet.select_for_update
-        for change_booking in (cancel_trip_booking, confirm_trip_booking, delete_trip_booking):
+        for change_booking, arguments in (
+            (cancel_trip_booking, {}),
+            (confirm_trip_booking, {}),
+            (refuse_trip_booking, {"reason": "Full"}),
+            (delete_trip_booking, {}),
+        ):
             with self.subTest(service=change_booking.__name__):
                 booking = self.make_booking(booked_seats=10)
                 with mock.patch.object(
                     QuerySet, "select_for_update", autospec=True, side_effect=original
                 ) as select_for_update:
-                    change_booking(booking)
+                    change_booking(booking, **arguments)
                 select_for_update.assert_called_once()
                 self.assertIs(select_for_update.call_args.args[0].model, TripBooking)
 
@@ -533,6 +540,84 @@ class ConfirmTripBookingTestCase(TestCase):
         saved = TripBooking.objects.get(pk=booking.pk)
         self.assertEqual(booking.status, saved.status)
         self.assertEqual(booking.modified, saved.modified)
+
+    def test_rejects_a_trip_that_left_before_today(self):
+        booking = self.make_booking()
+        today = timezone.localdate()
+        TripSchedule.objects.filter(pk=booking.schedule_id).update(
+            start_date=today - timedelta(days=1), end_date=today + timedelta(days=1)
+        )
+
+        with self.assertRaisesMessage(ValidationError, TRIP_HAS_LEFT):
+            confirm_trip_booking(booking)
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.PENDING)
+
+    def test_confirms_on_the_start_day_and_without_a_date(self):
+        for start_date in (timezone.localdate(), None):
+            with self.subTest(start_date=start_date):
+                booking = self.make_booking()
+                TripSchedule.objects.filter(pk=booking.schedule_id).update(start_date=start_date)
+
+                confirm_trip_booking(booking)
+
+                self.assertEqual(booking.status, BookingStatus.CONFIRMED)
+
+
+class RefuseTripBookingTestCase(TestCase):
+    def make_booking(self, **kwargs):
+        schedule = TripScheduleFactory(available_seats=20, booked_seats=10)
+        return TripBookingFactory(schedule=schedule, adults=2, children=1, **kwargs)
+
+    def test_cancels_gives_the_seats_back_and_records_why(self):
+        user = UserFactory()
+        booking = self.make_booking()
+
+        refuse_trip_booking(booking, reason="That date is full", changed_by=user)
+
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
+        saved = TripBooking.objects.get(pk=booking.pk)
+        self.assertEqual(saved.status, BookingStatus.CANCELLED)
+        self.assertEqual(saved.schedule.booked_seats, 7)
+        event = booking.status_events.get()
+        self.assertEqual((event.changed_by, event.reason), (user, "That date is full"))
+
+    def test_rejects_a_booking_that_does_not_wait(self):
+        for status in BookingStatus.values:
+            if status == BookingStatus.PENDING:
+                continue
+            with self.subTest(status=status):
+                booking = self.make_booking(status=status)
+                is_cancelled = status == BookingStatus.CANCELLED
+                message = ALREADY_CANCELLED if is_cancelled else NOT_WAITING_FOR_ANSWER
+
+                with self.assertRaisesMessage(ValidationError, message):
+                    refuse_trip_booking(booking, reason="That date is full")
+
+                booking.schedule.refresh_from_db()
+                self.assertEqual(booking.schedule.booked_seats, 10)
+
+    def test_a_copy_loaded_before_a_confirm_is_rejected(self):
+        booking = self.make_booking()
+        older_copy = TripBooking.objects.get(pk=booking.pk)
+        booking.set_status(BookingStatus.WAITING_PAYMENT)
+
+        with self.assertRaisesMessage(ValidationError, NOT_WAITING_FOR_ANSWER):
+            refuse_trip_booking(older_copy, reason="That date is full")
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.status, BookingStatus.WAITING_PAYMENT)
+
+    def test_a_trip_that_has_left_can_still_be_refused(self):
+        booking = self.make_booking()
+        TripSchedule.objects.filter(pk=booking.schedule_id).update(
+            start_date=timezone.localdate() - timedelta(days=1)
+        )
+
+        refuse_trip_booking(booking, reason="The trip has left")
+
+        self.assertEqual(booking.status, BookingStatus.CANCELLED)
 
 
 class StaffCancelAndDeleteTestCase(TestCase):
