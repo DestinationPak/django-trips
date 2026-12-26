@@ -1,6 +1,7 @@
 """Core data models for the app."""
 
 import random
+import secrets
 # pylint:disable=consider-using-from-import,missing-class-docstring,missing-function-docstring,no-member,no-name-in-module
 from datetime import UTC, datetime, timedelta
 
@@ -1173,9 +1174,10 @@ class TripBooking(TimeStampedModel):
         help_text="Auto-generated booking reference number",
     )
     otp = models.CharField(
-        max_length=4,
+        max_length=6,
         editable=False,
-        help_text="Auto-generated 4-digit code, shown once at booking creation. "
+        help_text="Auto-generated 6-digit code, shown once at booking creation. "
+        "Bookings made before 2.15.0 keep their 4-digit one. "
         "Paired with `number` as an alternative to `number` + `email` for the "
         "guest booking lookup endpoint.",
     )
@@ -1360,9 +1362,13 @@ class TripBooking(TimeStampedModel):
 
     @classmethod
     def generate_otp(cls):
-        """A random 4-digit code, e.g. "0492". Not checked for uniqueness -
-        it's only ever looked up together with `number`, which is unique."""
-        return f"{random.randint(0, 9999):04d}"
+        """
+        A random 6-digit code, e.g. "049213".
+
+        Not checked for uniqueness, since it's only ever looked up together
+        with `number`, which is unique.
+        """
+        return f"{secrets.randbelow(1_000_000):06d}"
 
 
 class BookingStatusEvent(models.Model):

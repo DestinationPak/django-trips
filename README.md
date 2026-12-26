@@ -52,7 +52,7 @@ Also: `TripSchedule.objects.bookable()` (upcoming, published departures),
 (bookings by trip dates, annotated as `trip_day` and `trip_end_day`; filter to one traveler first, e.g. `.filter(created_by=user)`) and `state_counts()` (all three counts in one query), `services.set_trip_wishlisted(user, trip, is_wished)`, `services.toggle_trip_wishlist(user, trip)`, and
 `locations.trips_booked_to(location)` (a destination's trips, rolled up for a REGION).
 
-`create_trip_booking` checks the selection belongs to the trip, locks the schedule row
+`create_trip_booking` checks that a host could call the phone number and that the selection belongs to the trip, locks the schedule row
 (only a `bookable()` departure: upcoming and published) before counting seats, prices the booking and updates `booked_seats`. `cancel_trip_booking(booking, changed_by=...,
 reason=...)` cancels a `PENDING`/`WAITING_PAYMENT` booking and gives its seats back; cancel
 through it rather than `TripBooking.cancel()`, which only changes the status. `confirm_trip_booking(booking, changed_by=...)` confirms a `PENDING`
