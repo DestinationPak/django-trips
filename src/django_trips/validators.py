@@ -1,10 +1,24 @@
+import re
+
 from django.core.exceptions import ValidationError
 
+PHONE_CHARACTERS = re.compile(r"[0-9 +().-]+")
+PHONE_MIN_DIGITS = 10
 REFUND_SCHEDULE_MALFORMED = (
     'Give a list of steps like {"label": "7+ days before departure", '
     '"min_hours_before_departure": 168, "refund_percent": 100}. The hours are '
     "0 or more, and the percent is 0 to 100, both whole numbers."
 )
+
+
+def is_callable_phone(phone_number):
+    """
+    Whether a host could call this number.
+
+    It holds only digits and phone punctuation, with at least 10 digits.
+    """
+    digit_count = len(re.findall("[0-9]", phone_number))
+    return bool(PHONE_CHARACTERS.fullmatch(phone_number)) and digit_count >= PHONE_MIN_DIGITS
 
 
 def validate_refund_schedule(refund_schedule):

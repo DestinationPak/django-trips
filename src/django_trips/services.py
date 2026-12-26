@@ -18,6 +18,7 @@ from django_trips.models import (
     get_location_model,
     location_model_supports_hierarchy,
 )
+from django_trips.validators import is_callable_phone
 
 TERMS_NOT_ACCEPTED = (
     "You must accept the Terms & Conditions and cancellation policy to book."
@@ -26,6 +27,7 @@ CHILD_AGES_MISMATCH = "Give an age for each child."
 SCHEDULE_NOT_BOOKABLE = "This departure is not open for booking."
 ALREADY_CANCELLED = "Booking is already cancelled."
 CANNOT_BE_CANCELLED = "Booking cannot be cancelled."
+PHONE_NOT_CALLABLE = "Enter a phone number we can call."
 NOT_WAITING_FOR_ANSWER = "Booking is not waiting for an answer."
 TRIP_HAS_LEFT = "The trip has already left."
 DRAFT_NOT_IN_PROGRESS = "This custom trip is not being drafted."
@@ -127,8 +129,9 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     Book `adults` + `children` seats on one of `trip`'s schedules.
 
     Raises a ValidationError keyed by field when the terms weren't accepted,
-    the selection doesn't fit the trip, the departure isn't bookable (past,
-    or not published), or too few seats are left. The seat
+    nobody could call the phone number, the selection doesn't fit the trip,
+    the departure isn't bookable (past, or not published), or too few seats
+    are left. The seat
     check and the `booked_seats` update happen under a row lock on the
     schedule, so two concurrent bookings can't both take the last seats.
     A child who travels free still takes a seat. Leave `children_ages` out
@@ -140,6 +143,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     """
     if not terms_accepted:
         raise ValidationError({"terms_accepted": TERMS_NOT_ACCEPTED})
+    if not is_callable_phone(phone_number):
+        raise ValidationError({"phone_number": PHONE_NOT_CALLABLE})
     validate_trip_booking(
         trip, schedule, package=package, pickup_location=pickup_location
     )

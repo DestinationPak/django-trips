@@ -12,6 +12,19 @@ for that history.
 
 ## [Unreleased]
 
+### Added
+- `validators.is_callable_phone(phone_number)`, which says whether a host
+  could call a number: only digits and phone punctuation, with at least 10
+  digits.
+
+### Changed
+- New bookings get a 6-digit `TripBooking.otp`, made with `secrets`, instead
+  of a 4-digit one. Existing bookings keep their code and still match it, so a
+  form that asks for the code should take both lengths. Needs a migration.
+- `services.create_trip_booking()` raises a `ValidationError` on
+  `phone_number` when nobody could call it. Bookings added or edited in the
+  admin aren't checked.
+
 ## [2.14.0] - 2026-12-26
 
 ### Added

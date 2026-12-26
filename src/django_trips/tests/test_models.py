@@ -1,4 +1,5 @@
 from datetime import timedelta
+from unittest import mock
 
 from django.core.exceptions import ValidationError
 from django.db.utils import IntegrityError
@@ -998,6 +999,22 @@ class TripBookingModelTestCase(TestCase):
         active_ids = set(TripBooking.objects.active().values_list("id", flat=True))
         self.assertIn(future_booking.id, active_ids)
         self.assertNotIn(past_booking.id, active_ids)
+
+    def test_a_new_booking_gets_a_six_digit_code(self):
+        self.assertRegex(TripBookingFactory().otp, r"^[0-9]{6}$")
+
+    def test_a_low_code_keeps_its_leading_zeros(self):
+        with mock.patch("django_trips.models.secrets.randbelow", return_value=492):
+            self.assertEqual(TripBooking.generate_otp(), "000492")
+
+    def test_saving_an_older_booking_keeps_its_four_digit_code(self):
+        booking = TripBookingFactory(otp="0492")
+
+        booking.full_name = "Jane Doe"
+        booking.save()
+
+        booking.refresh_from_db()
+        self.assertEqual(booking.otp, "0492")
 
 
 class TripPickupLocationTestCase(TestCase):

@@ -21,6 +21,7 @@ from django_trips.services import (
     CANNOT_BE_CANCELLED,
     CHILD_AGES_MISMATCH,
     NOT_WAITING_FOR_ANSWER,
+    PHONE_NOT_CALLABLE,
     SCHEDULE_NOT_BOOKABLE,
     TRIP_HAS_LEFT,
     cancel_trip_booking,
@@ -157,6 +158,26 @@ class CreateTripBookingTestCase(TestCase):
         booking = self.book(adults=2, children=1, package=package, pickup_location=pickup)
 
         self.assertEqual(booking.total_price, (10000 + 1000 + 200) * 2 + (6000 + 500 + 200))
+
+    def test_refuses_a_phone_number_nobody_could_call(self):
+        for phone_number in ("ask my brother", "0300 12345", "0300-1234567 ext 4", ""):
+            with self.subTest(phone_number=phone_number):
+                with self.assertRaises(ValidationError) as ctx:
+                    self.book(phone_number=phone_number)
+
+                self.assertEqual(
+                    ctx.exception.message_dict, {"phone_number": [PHONE_NOT_CALLABLE]}
+                )
+
+        self.schedule.refresh_from_db()
+        self.assertEqual(self.schedule.booked_seats, 0)
+
+    def test_keeps_a_callable_phone_number_as_typed(self):
+        for phone_number in ("0300 1234567", "+92 (300) 123-4567", "0300.123.4567"):
+            with self.subTest(phone_number=phone_number):
+                self.assertEqual(
+                    self.book(phone_number=phone_number).phone_number, phone_number
+                )
 
     def book_with_ages(self, children_ages):
         """Book 2 adults and a child of each age on `make_package()`."""
