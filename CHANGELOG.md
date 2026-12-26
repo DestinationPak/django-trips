@@ -12,6 +12,8 @@ for that history.
 
 ## [Unreleased]
 
+## [2.14.0] - 2026-12-26
+
 ### Added
 - `services.confirm_trip_booking(booking, changed_by=None)`, which confirms a
   booking that waits for an answer and records who did it. It locks the
