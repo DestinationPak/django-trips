@@ -16,7 +16,7 @@ Everything hangs off `Trip` (`django_trips/models.py`).
   - `TripReviewSummary`: a curated one-to-one rollup per trip, not computed from `TripReview`.
   - `Testimonial`: freeform site-wide marketing quotes, not tied to a trip.
 - `CancellationPolicy`/`RefundPolicy` are `ConfigurationModel` (django-config-models) singletons for the default; `Trip.cancellation_policy`/`refund_policy` prefer the host's own policy when set. `Trip.refund_schedule` works the same way and gives today's refund steps. For a booking, read `TripBooking.refund_schedule`: the steps saved when the guest booked, or the trip's when none were.
-- `TripWishlist` is a `(user, trip)` join (unique together), toggled by `services.toggle_trip_wishlist()`.
+- `TripWishlist` is a `(user, trip)` join (unique together), set by `services.set_trip_wishlisted()` or flipped by `services.toggle_trip_wishlist()`.
 - `CustomTrip` is a traveler's request for a private trip: their answers, the drafted `plan` (JSON), the `source_trips` it was drafted from, and a `DRAFTING`/`DRAFTED`/`FAILED` status. This package never drafts the plan; the installing project does and records the result through the services. `estimate_min`/`estimate_max` and `metadata` are staff-only and must never be served to travelers. The answers' cross-field rules live in `CustomTrip.clean()`, which `create_custom_trip()` runs.
 
 ## Location is swappable
@@ -41,7 +41,7 @@ Writes live in `services.py` and reads in the querysets in `managers.py`, so eve
 
 - `create_trip_booking()` owns booking: terms (and `accepted_terms_date`, the date of the version accepted, when the project passes it), the trip's refund steps (saved in `accepted_refund_schedule`), the selection belonging to the trip (`validate_trip_booking()`, zero queries), the seat check under `select_for_update()` on a `bookable()` schedule, pricing via `get_effective_price()`, the Standard package fallback, and the `booked_seats` update.
 - `take_booking_seats()` counts a booking saved outside `create_trip_booking()`; the admin's add form calls it. It never refuses a full schedule.
-- `cancel_trip_booking()` (which refuses a booking that can't be cancelled unless `check_cancellable=False`) and `delete_trip_booking()` give seats back. The release is floored at zero (`Greatest(F("booked_seats"), party) - party`) because `booked_seats` is unsigned on MySQL.
+- `cancel_trip_booking()` (which refuses a booking that can't be cancelled unless `check_cancellable=False`) and `delete_trip_booking()` give seats back. Both lock the booking row and read its status there, never on the caller's copy, so of several requests at once only one gives them back. The release is floored at zero (`Greatest(F("booked_seats"), party) - party`) because `booked_seats` is unsigned on MySQL.
 - `create_trip()`/`update_trip()` own trip writes: categories are additive-only on update; the itinerary is upserted by `day_index`.
 - A rule failure raises Django's `ValidationError` with a dict keyed by field, for the consumer's API to turn into its own error response.
 - The admin goes through the same services: setting a booking to cancelled calls the cancel service, deletes call the delete service, and a cancelled booking can't be reopened.
