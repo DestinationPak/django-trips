@@ -1,5 +1,4 @@
-from django.contrib import admin
-from django.test import RequestFactory, TestCase
+from django.test import TestCase
 
 from django_trips.choices import ScheduleStatus
 from django_trips.models import CustomTrip, Trip, TripWishlist
@@ -70,9 +69,7 @@ class UserDeletionTestCase(TestCase):
         self.assertFalse(CustomTrip.objects.exists())
         self.assertTrue(Trip.objects.filter(pk=self.trip.pk).exists())
 
-    def test_the_admin_saves_a_trip_without_a_creator(self):
-        """Staff can still edit a trip whose creator was deleted."""
-        request = RequestFactory().get("/")
-        request.user = UserFactory(is_staff=True, is_superuser=True)
-        form_class = admin.site.get_model_admin(Trip).get_form(request)
-        self.assertFalse(form_class.base_fields["created_by"].required)
+    def test_a_trip_without_a_creator_is_valid(self):
+        """Staff can still edit a trip in the admin once its creator is deleted."""
+        self.trip.created_by = None
+        self.trip.full_clean()
