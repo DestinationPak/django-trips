@@ -1,6 +1,6 @@
 # Local development
 
-All development happens inside Docker; there is no supported bare-metal workflow. The importable app is `src/django_trips/`; `devsite/` is a throwaway Django project shell (`urls.py`/`wsgi.py`/`asgi.py`) used only for local dev and not part of the published package.
+Development runs in Docker, or in a virtual environment as `CONTRIBUTING.md` shows. The importable app is `src/django_trips/`; `devsite/` is a throwaway Django project shell (`urls.py`/`wsgi.py`/`asgi.py`) used only for local dev and not part of the published package.
 
 ## Commands
 
@@ -55,4 +55,4 @@ SQLite differs from MySQL in ways tests won't catch: it ignores `select_for_upda
 
 ## Seeding
 
-`generate_trips` (`django_trips/management/commands/generate_trips.py`) seeds fake trips, hosts and locations, driven by the `TRIP_*` settings in `settings/common.py` (`TRIP_DESTINATIONS`, `TRIP_HOSTS`, `TRIP_LOCATIONS_BY_REGION`, …) unless the project sets `USE_DEFAULT_TRIPS=True`. When adding seed settings, update `settings/common.py` and the README's "Generate random trips" section together.
+`generate_trips` (`django_trips/management/commands/generate_trips.py`) seeds fake trips, hosts and locations, driven by the `TRIP_*` settings in `settings/common.py` (`TRIP_DESTINATIONS`, `TRIP_HOSTS`, `TRIP_LOCATIONS_BY_REGION`, …), with built-in defaults for any that are missing. When adding seed settings, update `settings/common.py` and the README's "Demo data" section together.

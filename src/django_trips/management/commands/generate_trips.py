@@ -80,6 +80,11 @@ class Command(BaseCommand):
     def get_setting(self, key):
         return getattr(settings, key, DEFAULT_SETTINGS.get(key, []))
 
+    def pick_names(self, key):
+        """Pick one to three random names from a setting, or fewer if it has fewer."""
+        names = self.get_setting(key)
+        return random.sample(names, random.randint(1, min(3, len(names))))
+
     def handle(self, *args, **options):
         user = User.objects.filter(is_superuser=True).first()
         if not user:
@@ -238,7 +243,7 @@ class Command(BaseCommand):
         )[0]
 
     def get_categories(self):
-        names = random.sample(self.get_setting("TRIP_CATEGORIES"), random.randint(1, 3))
+        names = self.pick_names("TRIP_CATEGORIES")
         return [
             Category.objects.get_or_create(slug=slugify(name), defaults={"name": name})[
                 0
@@ -328,7 +333,7 @@ class Command(BaseCommand):
         return self.get_or_create_location(name)
 
     def get_locations(self):
-        names = random.sample(self.get_setting("TRIP_LOCATIONS"), random.randint(1, 3))
+        names = self.pick_names("TRIP_LOCATIONS")
         return [self.get_or_create_location(name) for name in names]
 
     def get_or_create_location(self, name):
@@ -366,7 +371,7 @@ class Command(BaseCommand):
         )[0]
 
     def get_facilities(self):
-        names = random.sample(self.get_setting("TRIP_FACILITIES"), random.randint(1, 3))
+        names = self.pick_names("TRIP_FACILITIES")
         return [
             Facility.objects.get_or_create(name=name, defaults={"slug": slugify(name)})[
                 0
@@ -398,7 +403,7 @@ class Command(BaseCommand):
         )[0]
 
     def get_gears(self):
-        names = random.sample(self.get_setting("TRIP_GEARS"), random.randint(1, 3))
+        names = self.pick_names("TRIP_GEARS")
         return [
             Gear.objects.get_or_create(name=name, defaults={"slug": slugify(name)})[0]
             for name in names

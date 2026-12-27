@@ -10,7 +10,7 @@ Everything hangs off `Trip` (`django_trips/models.py`).
 - `Trip` → `Category`, `Facility`, `Gear`: M2M lookup models sharing `ActiveQuerySet`/`is_active` filtering (`managers.py`).
 - `Trip` → `TripAvailability`, a recurrence rule (DAILY/WEEKLY/MONTHLY/FIX_DATE plus a price/seat window). `Trip.create_schedules()` expands a DAILY availability into concrete `TripSchedule` rows, one per bookable date, capped at 20 days per call; its docstring has the full flow.
 - `TripSchedule` (a dated, priced, bookable instance) → `TripBooking` (one customer's booking, with a `DPT######NN`-style reference number). `BookingStatus` in `choices.py` documents the allowed transitions; use `can_be_cancelled`/`is_cancelled`, never string comparisons.
-- `Trip.starting_price` is computed as the minimum `base_price` across the trip's packages, not stored. Packages aren't date-bound. `TripSchedule.additional_price`/`additional_child_price` is a flat per-date surcharge on top of the booked package, resolved by `get_effective_price()` (`services.py`). `Trip.free_under_age` and `child_max_age` decide which children travel free and who books as a child, applied by `create_trip_booking()` from the ages it is given. See the README's "Pricing model".
+- `Trip.starting_price` is computed as the minimum `base_price` across the trip's packages, not stored. Packages aren't date-bound. `TripSchedule.additional_price`/`additional_child_price` is a flat per-date surcharge on top of the booked package, resolved by `get_effective_price()` (`services.py`). `Trip.free_under_age` and `child_max_age` decide which children travel free and who books as a child, applied by `create_trip_booking()` from the ages it is given. See `docs/usage/pricing.md`.
 - Three separate review concepts, don't conflate them:
   - `TripReview`: an individual per-trip rating breakdown. The public count is `TripReview.objects.verified()`, not every row.
   - `TripReviewSummary`: a curated one-to-one rollup per trip, not computed from `TripReview`.
@@ -19,11 +19,15 @@ Everything hangs off `Trip` (`django_trips/models.py`).
 - `TripWishlist` is a `(user, trip)` join (unique together), set by `services.set_trip_wishlisted()` or flipped by `services.toggle_trip_wishlist()`.
 - `CustomTrip` is a traveler's request for a private trip: their answers, the drafted `plan` (JSON), the `source_trips` it was drafted from, and a `DRAFTING`/`DRAFTED`/`FAILED` status. This package never drafts the plan; the installing project does and records the result through the services. `estimate_min`/`estimate_max` and `metadata` are staff-only and must never be served to travelers. The answers' cross-field rules live in `CustomTrip.clean()`, which `create_custom_trip()` runs.
 
+## Links to users
+
+Every foreign key to a user is `settings.AUTH_USER_MODEL`, never a concrete model. `created_by` on `Trip` and `TripBooking` is `SET_NULL`: a business's trips, and other people's bookings on them, must outlive the account of whoever typed them in, and a cascade would also skip the services that give seats back. `TripWishlist` and `CustomTrip` cascade, since only their user has a use for them. `CancellationPolicy` and `RefundPolicy` inherit a `PROTECT` link from django-config-models, so a user who edited one can't be deleted.
+
 ## Location is swappable
 
 `Location` is self-referential (`parent`) to form a region hierarchy (a TOWN's parent is a PROVINCE); `Location.region` derives the display region from the parent chain.
 
-It is also a swappable model (`swapper`, the generalized `AUTH_USER_MODEL` pattern; see the README's "Custom Location model"):
+It is also a swappable model (`swapper`, the generalized `AUTH_USER_MODEL` pattern; see `docs/usage/custom-locations.md`):
 
 - Every FK to it (`Trip.departure`/`destination`/`locations`, `TripItinerary.location`, `TripReview.location`, `Testimonial.location`, `TripPickupLocation.location`) is declared with `swapper.get_model_name("django_trips", "Location")`, never the bare class.
 - Code reaches the active model through `get_location_model()` (`models.py`), never by importing `Location`.

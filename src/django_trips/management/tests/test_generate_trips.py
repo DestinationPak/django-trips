@@ -52,6 +52,16 @@ class CommandsTestBase(TestCase):
         output = self.run_generate_trips_command(*(), **kwargs)
         self.assertEqual(output.count('Trip Created'), trip_count)
 
+    def test_lists_with_a_single_name_are_enough(self):
+        """Picking up to three names works when a setting has fewer than three."""
+        single_names = {
+            name: ["Hunza"]
+            for name in ("TRIP_CATEGORIES", "TRIP_FACILITIES", "TRIP_GEARS", "TRIP_LOCATIONS")
+        }
+        with self.settings(**single_names):
+            output = self.run_generate_trips_command(batch_size=5)
+        self.assertEqual(output.count("Trip Created"), 5)
+
     def test_generated_trips_have_working_region(self):
         """Generated trips' destination/departure should resolve a region,
         not None - this is what the Trips page needs to show a place."""

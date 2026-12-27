@@ -116,7 +116,6 @@ STATICFILES_DIRS = [BASE_DIR / "static"]
 # # # # # # # # # # # # # # # # # # # # # # #
 #     Generate trips command args           #
 # # # # # # # # # # # # # # # # # # # # # # #
-USE_DEFAULT_TRIPS = False
 
 # Maps a region/province name to the location names within it. Used by
 # generate_trips to link each seeded Location to a PROVINCE-level parent,
