@@ -12,6 +12,8 @@ for that history.
 
 ## [Unreleased]
 
+## [2.16.0] - 2026-12-27
+
 ### Changed
 - Deleting a user keeps the trips they added and the bookings they made, and
   empties `created_by` on them. Before, it deleted those trips with everyone's
