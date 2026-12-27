@@ -29,4 +29,5 @@ All development runs in Docker. `make dev.up` (SQLite by default), `make shell`,
 | Commands, the `make test` settings trap, MySQL opt-in, seeding, lint | `docs/development/setup.md` |
 | Domain model, swappable Location, services and querysets | `docs/development/architecture.md` |
 | `pyproject.toml`, versioning, tags, releases | `docs/development/packaging.md` |
-| Public usage, custom Location model, pricing model | `README.md` |
+| Installing and using the package | `README.md` |
+| Pricing, custom trips, status events, custom locations | `docs/usage/` |

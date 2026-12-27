@@ -4,6 +4,16 @@
 
 ```{toctree}
 :hidden:
+:caption: Guides
+
+usage/pricing
+usage/custom-trips
+usage/status-events
+usage/custom-locations
+```
+
+```{toctree}
+:hidden:
 :caption: Project
 
 contributing

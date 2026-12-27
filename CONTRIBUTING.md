@@ -4,7 +4,7 @@ Thanks for considering a contribution to `django-trips`.
 
 ## Development setup
 
-All development happens inside Docker; there is no supported bare-metal workflow.
+With Docker:
 
 ```bash
 make build      # docker compose build
@@ -15,24 +15,33 @@ make test       # run the test suite
 
 See `make help` for the full command list.
 
-Prefer a local (non-Docker) environment? Install the package editable with its dev
-extras and point it at the bundled dev settings:
+Without Docker, in a virtual environment (Python 3.11 or newer):
 
 ```bash
 pip install -e ".[dev]"
 DJANGO_SETTINGS_MODULE=settings.test pytest
 ```
 
+Build the docs, and check that there are no warnings:
+
+```bash
+pip install -e ".[docs]"
+sphinx-build -W -b html docs docs/_build
+```
+
 ## Making a change
 
-- Write tests as `django.test.TestCase` subclasses.
+- Write tests as `django.test.TestCase` subclasses, one class per model or
+  concern.
 - Build fixtures via `django_trips/tests/factories.py`, not `Model.objects.create(...)`
   directly, unless the test's whole point is model/manager mechanics - `django_hotels`
   and `django_rentals` both mirror this module's shape, so keep its public names stable.
 - Run `pre-commit run --all-files` (isort + pylint) before opening a PR - the same
   checks run in CI and will block merge otherwise.
-- Update `CHANGELOG.md`'s `[Unreleased]` section in the same PR as the change, not
-  reconstructed later from git log.
+- Update `CHANGELOG.md`'s `[Unreleased]` section in the same PR as the change.
+- Update the docs in the same PR when you change how something works: `README.md` for the
+  essentials, `docs/usage/` for the guides and `docs/development/` for how it is built. Use
+  full links in the README, since relative ones break on PyPI.
 
 ## Opening a PR
 
