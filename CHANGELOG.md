@@ -12,6 +12,24 @@ for that history.
 
 ## [Unreleased]
 
+### Changed
+- Deleting a user keeps the trips they added and the bookings they made, and
+  empties `created_by` on them. Before, it deleted those trips with everyone's
+  bookings on them, and the user's own bookings without giving their seats
+  back. Saved trips and custom trips are still deleted with their user.
+  Needs a migration.
+- **Check when upgrading:** `Trip.created_by` can now be empty, so code such as
+  `trip.created_by.username` must allow for `None`. To delete a user's trips
+  or bookings with them, as before, delete those first.
+
+### Fixed
+- `generate_trips` no longer fails at random when a list of names it picks from
+  has fewer than three, as its built-in gear and category lists do.
+
+### Documentation
+- Rewrote the README around installing and using the package, and moved the
+  longer parts to `docs/usage/`.
+
 ## [2.15.0] - 2026-12-26
 
 ### Added
