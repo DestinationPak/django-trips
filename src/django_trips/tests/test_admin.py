@@ -3,7 +3,7 @@ from unittest.mock import MagicMock, patch
 
 from django.contrib import admin
 from django.db.models import QuerySet
-from django.forms import FileField
+from django.forms import FileField, ModelForm
 from django.test import TestCase
 from django.urls import reverse
 from django.utils import timezone
@@ -11,6 +11,7 @@ from django.utils import timezone
 from django_trips.admin import (
     REOPEN_NOT_ALLOWED,
     TripAdmin,
+    TripBookingSummaryAdmin,
     TripScheduleAdmin,
     TripScheduleAdminInline,
     deactivate_hosts,
@@ -121,6 +122,14 @@ def admin_form_data(form):
     return data
 
 
+class PlainBookingForm(ModelForm):
+    """A project's own booking form, which knows nothing about a cancel reason."""
+
+    class Meta:
+        model = TripBooking
+        fields = "__all__"
+
+
 class TripBookingAdminTestCase(TestCase):
     """Cancelling, reopening and deleting a booking in the admin keep seats in step."""
 
@@ -195,6 +204,37 @@ class TripBookingAdminTestCase(TestCase):
         event = BookingStatusEvent.objects.filter(booking=self.booking).latest("pk")
         self.assertEqual(event.new_status, BookingStatus.CANCELLED)
         self.assertEqual(event.reason, "The road is closed")
+
+    def test_a_projects_own_form_cancels_without_asking_why(self):
+        with patch.object(TripBookingSummaryAdmin, "form", PlainBookingForm):
+            page = self.client.get(self.change_url)
+            response = self.post_status(BookingStatus.CANCELLED)
+
+        self.assertNotContains(page, "cancel_reason")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.booked_seats(), 7)
+        event = BookingStatusEvent.objects.filter(booking=self.booking).latest("pk")
+        self.assertEqual(event.reason, "Cancelled in the admin")
+
+    def test_a_projects_own_field_list_is_shown_as_it_is(self):
+        own_fields = ("full_name", "status", "package", "pickup_location")
+        with patch.object(TripBookingSummaryAdmin, "fields", own_fields):
+            page = self.client.get(self.change_url)
+            response = self.post_status(BookingStatus.CANCELLED)
+
+        self.assertEqual(page.context["adminform"].fieldsets[0][1]["fields"], own_fields)
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.booked_seats(), 7)
+
+    def test_no_reason_is_asked_where_the_status_is_left_out(self):
+        own_exclude = (*TripBookingSummaryAdmin.exclude, "status")
+        with patch.object(TripBookingSummaryAdmin, "exclude", own_exclude):
+            page = self.client.get(self.change_url)
+            response = self.post_status(BookingStatus.CANCELLED)
+
+        self.assertNotContains(page, "cancel_reason")
+        self.assertEqual(response.status_code, 302)
+        self.assertEqual(self.booked_seats(), 10)
 
     def test_saving_without_a_status_change_leaves_seats_alone(self):
         response = self.post_status(BookingStatus.CONFIRMED)

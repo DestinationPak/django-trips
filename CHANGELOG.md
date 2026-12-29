@@ -26,7 +26,10 @@ for that history.
 - `services.validate_adults_fill_rooms(package, adults)`, the same check on its
   own.
 - The booking admin asks why a booking is cancelled, and keeps the answer in
-  its status history. Left empty, it still says "Cancelled in the admin".
+  its status history. Left empty, it still says "Cancelled in the admin". A
+  project that gives the admin its own form or its own list of fields sees no
+  change. `admin.is_cancelling_booking(form)` tells such a form whether saving
+  it cancels the booking.
 
 ## [2.16.0] - 2026-12-27
 

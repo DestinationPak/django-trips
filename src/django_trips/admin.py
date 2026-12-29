@@ -378,6 +378,13 @@ REOPEN_NOT_ALLOWED = (
 )
 
 
+def is_cancelling_booking(form) -> bool:
+    """Whether saving this booking form, once checked, cancels a booking that was open."""
+    return "status" in form.changed_data and BookingStatus.is_cancelled(
+        form.cleaned_data.get("status")
+    )
+
+
 class TripBookingAdminForm(forms.ModelForm):
     """A booking, with the reason for cancelling it, kept in its status history."""
 
@@ -391,12 +398,6 @@ class TripBookingAdminForm(forms.ModelForm):
     class Meta:
         model = TripBooking
         fields = "__all__"
-
-    def is_cancelling(self) -> bool:
-        """Whether saving this form cancels a booking that was open."""
-        return "status" in self.changed_data and BookingStatus.is_cancelled(
-            self.cleaned_data.get("status")
-        )
 
     def clean_status(self):
         status = self.cleaned_data["status"]
@@ -487,11 +488,18 @@ class TripBookingSummaryAdmin(LockOnSaveMixin, admin.ModelAdmin):
         return form
 
     def get_fields(self, request, obj=None):
-        """Ask why a booking is cancelled right under its status, once it exists."""
-        fields = [
-            name for name in super().get_fields(request, obj) if name != "cancel_reason"
-        ]
-        if obj:
+        """
+        Ask why a booking is cancelled right under its status, once it exists.
+
+        A project's own list of fields, or its own form without that question,
+        stays as it is.
+        """
+        fields = super().get_fields(request, obj)
+        if self.fields or "cancel_reason" not in fields:
+            return fields
+
+        fields = [name for name in fields if name != "cancel_reason"]
+        if obj and "status" in fields:
             fields.insert(fields.index("status") + 1, "cancel_reason")
         return fields
 
@@ -500,7 +508,7 @@ class TripBookingSummaryAdmin(LockOnSaveMixin, admin.ModelAdmin):
         return (*readonly_fields, *self.seat_fields) if obj else readonly_fields
 
     def save_model(self, request, obj, form, change):
-        cancelling = change and form.is_cancelling()
+        cancelling = change and is_cancelling_booking(form)
         if cancelling:
             obj.status = form.initial["status"]
         super().save_model(request, obj, form, change)
@@ -510,7 +518,7 @@ class TripBookingSummaryAdmin(LockOnSaveMixin, admin.ModelAdmin):
             services.cancel_trip_booking(
                 obj,
                 changed_by=request.user,
-                reason=form.cleaned_data["cancel_reason"] or "Cancelled in the admin",
+                reason=form.cleaned_data.get("cancel_reason") or "Cancelled in the admin",
                 check_cancellable=False,
             )
 
