@@ -9,7 +9,7 @@ import swapper
 from config_models.models import ConfigurationModel
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.core.validators import MaxValueValidator
+from django.core.validators import MaxValueValidator, MinValueValidator
 from django.db import models, transaction
 from django.utils import timezone
 from django.utils.text import slugify
@@ -999,6 +999,14 @@ class TripPackage(models.Model):
     description = models.TextField()
     base_price = models.DecimalField(default=0, max_digits=7, decimal_places=0)
     base_child_price = models.DecimalField(default=0, max_digits=7, decimal_places=0)
+    adults_per_room = models.PositiveSmallIntegerField(
+        null=True,
+        blank=True,
+        validators=[MinValueValidator(1)],
+        help_text="How many adults fill a room at this price, e.g. 2 for a couple's "
+        "room. A booking must then fill every room. Leave empty when guests "
+        "share rooms and any number can book.",
+    )
 
     class Meta:
         ordering = ["trip", "base_price"]
@@ -1335,6 +1343,19 @@ class TripBooking(TimeStampedModel):
         )
 
     @property
+    def boarding_date(self):
+        """
+        The day the guest boards, or `None` for a departure with no date.
+
+        The departure day, or later when the bus reaches their pickup point
+        on a later one.
+        """
+        start_date = self.schedule.start_date
+        if not start_date or not self.pickup_location:
+            return start_date
+        return start_date + timedelta(days=self.pickup_location.days_after_departure)
+
+    @property
     def refund_schedule(self):
         """
         The refund steps that apply to this booking.
@@ -1453,6 +1474,16 @@ class TripPickupLocation(models.Model):
         swapper.get_model_name("django_trips", "Location"), on_delete=models.CASCADE
     )
     additional_price = models.SmallIntegerField(default=0)
+    pickup_time = models.TimeField(
+        null=True,
+        blank=True,
+        help_text="About when guests board here. Leave empty when it isn't known.",
+    )
+    days_after_departure = models.PositiveSmallIntegerField(
+        default=0,
+        help_text="Days between the departure date and boarding here, e.g. 1 when a "
+        "bus that leaves at night gets here the next morning.",
+    )
 
     def __str__(self):
         return str(self.location)

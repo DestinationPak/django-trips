@@ -97,6 +97,22 @@ def validate_children_ages(trip, children, children_ages):
         )
 
 
+def validate_adults_fill_rooms(package, adults):
+    """
+    Raise a ValidationError unless `adults` fill every room of `package`.
+
+    A package without `adults_per_room` takes any number of adults.
+    """
+    adults_per_room = package.adults_per_room
+    if adults_per_room and adults % adults_per_room:
+        raise ValidationError(
+            {
+                "adults": f"This package's rooms are for {adults_per_room} adults "
+                "each, so the adults must fill every room."
+            }
+        )
+
+
 def get_paying_children_count(trip, children, children_ages):
     """
     Count the children who pay the child price on `trip`.
@@ -131,7 +147,8 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
     Raises a ValidationError keyed by field when the terms weren't accepted,
     nobody could call the phone number, the selection doesn't fit the trip,
     the departure isn't bookable (past, or not published), or too few seats
-    are left. The seat
+    are left. It also raises one when the adults don't fill the rooms of the
+    package, see `validate_adults_fill_rooms()`. The seat
     check and the `booked_seats` update happen under a row lock on the
     schedule, so two concurrent bookings can't both take the last seats.
     A child who travels free still takes a seat. Leave `children_ages` out
@@ -173,6 +190,7 @@ def create_trip_booking(  # pylint:disable=too-many-arguments,too-many-locals
                 name=PackageTier.STANDARD,
                 defaults={"base_price": 0, "base_child_price": 0},
             )
+        validate_adults_fill_rooms(package, adults)
         effective = get_effective_price(
             package, schedule=schedule, pickup=pickup_location
         )

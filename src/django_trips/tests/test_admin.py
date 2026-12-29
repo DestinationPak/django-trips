@@ -135,9 +135,11 @@ class TripBookingAdminTestCase(TestCase):
         )
         self.change_url = reverse("admin:django_trips_tripbooking_change", args=[self.booking.pk])
 
-    def post_status(self, status):
+    def post_status(self, status, **data):
         form = self.client.get(self.change_url).context["adminform"].form
-        return self.client.post(self.change_url, {**admin_form_data(form), "status": status})
+        return self.client.post(
+            self.change_url, {**admin_form_data(form), "status": status, **data}
+        )
 
     def booked_seats(self):
         self.schedule.refresh_from_db()
@@ -177,6 +179,22 @@ class TripBookingAdminTestCase(TestCase):
         self.assertEqual(self.booked_seats(), 7)
         event = BookingStatusEvent.objects.filter(booking=self.booking).latest("pk")
         self.assertEqual(event.changed_by.email, "staff@example.com")
+        self.assertEqual(event.reason, "Cancelled in the admin")
+
+    def test_the_reason_box_follows_the_status_of_a_booking_that_exists(self):
+        change_page = self.client.get(self.change_url)
+        add_page = self.client.get(reverse("admin:django_trips_tripbooking_add"))
+
+        fields = change_page.context["adminform"].fieldsets[0][1]["fields"]
+        self.assertEqual(fields[fields.index("status") + 1], "cancel_reason")
+        self.assertNotContains(add_page, "cancel_reason")
+
+    def test_cancelling_keeps_the_reason_staff_gave(self):
+        self.post_status(BookingStatus.CANCELLED, cancel_reason="The road is closed")
+
+        event = BookingStatusEvent.objects.filter(booking=self.booking).latest("pk")
+        self.assertEqual(event.new_status, BookingStatus.CANCELLED)
+        self.assertEqual(event.reason, "The road is closed")
 
     def test_saving_without_a_status_change_leaves_seats_alone(self):
         response = self.post_status(BookingStatus.CONFIRMED)
