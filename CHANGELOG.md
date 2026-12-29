@@ -12,6 +12,25 @@ for that history.
 
 ## [Unreleased]
 
+## [2.17.0] - 2026-12-29
+
+### Added
+- `TripPickupLocation.pickup_time` and `days_after_departure`, for a stop the
+  bus reaches later than it sets off, such as the next morning. Both are
+  optional. `TripBooking.boarding_date` gives the day a guest boards. Needs a
+  migration.
+- `TripPackage.adults_per_room`, for a price that only holds when a room is
+  full, such as a couple's room. `create_trip_booking()` then refuses adults
+  who would leave a room part empty, with the error on `adults`. Empty by
+  default, so existing packages still take any number of adults.
+- `services.validate_adults_fill_rooms(package, adults)`, the same check on its
+  own.
+- The booking admin asks why a booking is cancelled, and keeps the answer in
+  its status history. Left empty, it still says "Cancelled in the admin". A
+  project that gives the admin its own form or its own list of fields sees no
+  change. `admin.is_cancelling_booking(form)` tells such a form whether saving
+  it cancels the booking.
+
 ## [2.16.0] - 2026-12-27
 
 ### Changed

@@ -159,6 +159,45 @@ class CreateTripBookingTestCase(TestCase):
 
         self.assertEqual(booking.total_price, (10000 + 1000 + 200) * 2 + (6000 + 500 + 200))
 
+    def test_refuses_adults_who_leave_a_room_part_empty(self):
+        package = TripPackageFactory(trip=self.trip, adults_per_room=2)
+
+        for adults in (1, 3):
+            with self.subTest(adults=adults):
+                with self.assertRaises(ValidationError) as ctx:
+                    self.book(adults=adults, children=1, package=package)
+
+                self.assertEqual(
+                    ctx.exception.message_dict,
+                    {
+                        "adults": [
+                            "This package's rooms are for 2 adults each, so the "
+                            "adults must fill every room."
+                        ]
+                    },
+                )
+
+        self.schedule.refresh_from_db()
+        self.assertEqual(self.schedule.booked_seats, 0)
+
+    def test_takes_adults_who_fill_every_room(self):
+        package = TripPackageFactory(trip=self.trip, adults_per_room=2)
+
+        for adults in (2, 4):
+            with self.subTest(adults=adults):
+                self.assertEqual(self.book(adults=adults, package=package).adults, adults)
+
+    def test_takes_any_number_of_adults_without_a_room_size(self):
+        self.assertEqual(self.book(adults=3, package=self.make_package()).adults, 3)
+
+    def test_the_standard_package_used_by_default_keeps_its_room_size(self):
+        self.trip.packages.filter(name=PackageTier.STANDARD).update(adults_per_room=2)
+
+        with self.assertRaises(ValidationError) as ctx:
+            self.book(adults=1)
+
+        self.assertEqual(list(ctx.exception.message_dict), ["adults"])
+
     def test_refuses_a_phone_number_nobody_could_call(self):
         for phone_number in ("ask my brother", "0300 12345", "0300-1234567 ext 4", "", None, 3001234567):
             with self.subTest(phone_number=phone_number):

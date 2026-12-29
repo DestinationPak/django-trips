@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import date, timedelta
 from unittest import mock
 
 from django.core.exceptions import ValidationError
@@ -56,6 +56,7 @@ from django_trips.tests.factories import (
     TripImageFactory,
     TripItineraryFactory,
     TripPackageFactory,
+    TripPickupLocationFactory,
     TripReviewFactory,
     TripReviewSummaryFactory,
     TripScheduleFactory,
@@ -891,6 +892,38 @@ class TripPackageTestCase(TestCase):
         package = TripPackageFactory()
         self.assertEqual(str(package), package.name)
         self.assertIn(package.name, repr(package))
+
+
+class BookingBoardingDateTestCase(TestCase):
+    """The day a guest boards, at a stop the bus may reach later."""
+
+    def boarding_date(self, start_date, **pickup):
+        """The boarding date of a booking on this departure, from this pickup."""
+        schedule = TripScheduleFactory(start_date=start_date, end_date=None)
+        booking = TripBookingFactory(
+            schedule=schedule,
+            pickup_location=TripPickupLocationFactory(schedule=schedule, **pickup),
+        )
+        return booking.boarding_date
+
+    def test_is_the_departure_day_unless_the_pickup_says_later(self):
+        self.assertEqual(self.boarding_date(date(2027, 1, 7)), date(2027, 1, 7))
+
+    def test_a_later_stop_can_be_the_day_after(self):
+        self.assertEqual(
+            self.boarding_date(date(2027, 1, 31), days_after_departure=1),
+            date(2027, 2, 1),
+        )
+
+    def test_is_the_departure_day_without_a_pickup(self):
+        booking = TripBookingFactory(
+            schedule=TripScheduleFactory(start_date=date(2027, 1, 7)), pickup_location=None
+        )
+
+        self.assertEqual(booking.boarding_date, date(2027, 1, 7))
+
+    def test_is_empty_for_a_departure_without_a_date(self):
+        self.assertIsNone(self.boarding_date(None, days_after_departure=1))
 
 
 class CreateStandardPackageSignalTestCase(TestCase):

@@ -26,6 +26,31 @@ get_effective_price(package, schedule=schedule)
 Every trip gets a Standard package when it is first saved, at a price of 0. Set its price, and a trip with a single
 price needs nothing more. A booking made without a `package` uses it.
 
+## Rooms
+
+Some prices only hold when a room is full, such as a couple's room at half the price each. Set
+`TripPackage.adults_per_room` to how many adults a room takes:
+
+```python
+package.adults_per_room = 2
+package.save()
+```
+
+`create_trip_booking()` then takes 2, 4 or 6 adults and refuses 1 or 3, with a `ValidationError` on `adults`. Children
+don't count. Left empty, as it is by default, any number of adults can book. To check before booking, call
+`services.validate_adults_fill_rooms(package, adults)`.
+
+## Pickup points
+
+| Field on `TripPickupLocation` | Default | What it is |
+|---|---|---|
+| `additional_price` | `0` | Extra per person for boarding here |
+| `pickup_time` | empty | About when guests board here |
+| `days_after_departure` | `0` | Days between the departure date and boarding here |
+
+A bus that leaves at 10 PM and reaches its second stop at 3 AM gets there a day later, so give that stop
+`days_after_departure=1`. `booking.boarding_date` is then the day its guests board. Neither field changes the price.
+
 ## Children
 
 | Field on `Trip` | Default | What it decides |
